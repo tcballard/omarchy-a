@@ -19,7 +19,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 project=$(dirname "$here")
 shell=$here/shell config=$here/configuration
 omarchy=$root/usr/share/omarchy
-for input in "$build/wvkbd-mobintl" "$build/wtype" "$build/wtype.LICENSE" "$build/omarchy-mute-switch" "$build/omarchy-powerctl" "$build/omarchy-keyboard" "$build/arch-ipad-rotate-output" "$build/arch-ipad-auto-brightness" "$upstream/themes" "$upstream/bin" \
+for input in "$build/wvkbd-mobintl" "$build/wtype" "$build/wtype.LICENSE" "$build/omarchy-mute-switch" "$build/omarchy-powerctl" "$build/omarchy-keyboard" "$build/arch-ipad-rotate-output" "$build/arch-ipad-auto-brightness" "$build/omarchy-powerd" "$upstream/themes" "$upstream/bin" \
     "$upstream/themes/jade-horse/colors.toml" "$upstream/icons/papercraft" "$upstream/applications/foot.desktop" "$upstream/default/hypr/toggles/bar-glassy.lua" "$dbus_next/dbus_next/__init__.py"; do
   [[ -e $input ]] || { echo "Missing input: $input" >&2; exit 1; }
 done
@@ -85,6 +85,7 @@ put "$build/omarchy-mute-switch" "$root/usr/libexec/omarchy-mute-switch" 755
 put "$build/omarchy-powerctl" "$root/usr/libexec/omarchy-powerctl" 755
 put "$build/arch-ipad-rotate-output" "$root/usr/libexec/arch-ipad-rotate-output" 755
 put "$build/arch-ipad-auto-brightness" "$root/usr/libexec/arch-ipad-auto-brightness" 755
+put "$build/omarchy-powerd" "$root/usr/libexec/omarchy-powerd" 755
 
 # The Bluetooth helper's D-Bus library, from its wheel.
 (cd "$dbus_next" && find dbus_next -type f -name '*.py' | LC_ALL=C sort) | while read -r file; do
