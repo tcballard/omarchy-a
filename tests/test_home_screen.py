@@ -71,6 +71,44 @@ class HomeModel(unittest.TestCase):
         self.assertEqual(self.model('m.rowsFor(523, 90, 18, 20)'), 4)
         self.assertEqual(self.model('m.rowsFor(10, 90, 18, 20)'), 1)
 
+    APPS = json.dumps([
+        {'id': 'drop-line', 'name': 'Drop Line', 'categories': ['Game', 'ArcadeGame']},
+        {'id': 'firefox', 'name': 'Firefox', 'categories': ['Network', 'WebBrowser']},
+        {'id': 'foot', 'name': 'Foot', 'categories': ['System', 'TerminalEmulator']},
+        {'id': 'omacalc', 'name': 'Omacalc', 'categories': ['Utility']},
+        {'id': 'orbit-breaker', 'name': 'Orbit Breaker', 'categories': ['Game']},
+        {'id': 'signal', 'name': 'Signal', 'categories': ['Game']},
+        {'id': 'snake', 'name': 'Snake', 'categories': ['Game']},
+    ])
+
+    def test_folders_are_named_once_and_need_apps_or_categories(self):
+        folders = self.model("""m.folders({folders: [
+            {name: 'Games', categories: ['Game', 'game']}, {name: 'games', apps: ['x']},
+            {name: 'Empty'}, {name: ' '}, 'nonsense', {name: 'Tools', apps: ['omacalc.desktop', 'omacalc']}]})""")
+        self.assertEqual(folders, [{'name': 'Games', 'apps': [], 'categories': ['game']},
+                                   {'name': 'Tools', 'apps': ['omacalc'], 'categories': []}])
+        self.assertEqual(self.model('m.folders({})'), [])
+
+    def test_a_category_folder_gathers_every_game_and_sorts_by_its_name(self):
+        items = self.model("m.group(%s, m.folders({folders: [{name: 'Games', categories: ['Game']}]}))" % self.APPS)
+        # Firefox, Foot, then the folder (G), then Omacalc; members by name.
+        self.assertEqual(items, [{'app': 1}, {'app': 2}, {'folder': 'Games', 'apps': [0, 4, 5, 6]}, {'app': 3}])
+
+    def test_an_app_a_folder_names_goes_there_first(self):
+        items = self.model("""m.group(%s, m.folders({folders: [
+            {name: 'Games', categories: ['Game']}, {name: 'Arcade', apps: ['snake']}]}))""" % self.APPS)
+        self.assertIn({'folder': 'Arcade', 'apps': [6]}, items)
+        self.assertIn({'folder': 'Games', 'apps': [0, 4, 5]}, items)
+        self.assertEqual(items[0], {'folder': 'Arcade', 'apps': [6]})
+
+    def test_a_folder_with_nothing_in_it_is_not_shown(self):
+        items = self.model("m.group(%s, m.folders({folders: [{name: 'Office', categories: ['Office']}]}))" % self.APPS)
+        self.assertEqual(items, [{'app': i} for i in range(7)])
+
+    def test_pages_place_a_folder_by_name(self):
+        self.assertEqual(self.model("['folder:Games', 'Folder: Tools ', 'firefox'].map(m.folderToken)"),
+                         ['Games', 'Tools', ''])
+
 
 class HomePlugin(unittest.TestCase):
     def test_it_is_a_first_party_service_on_by_default(self):
@@ -91,6 +129,18 @@ class HomePlugin(unittest.TestCase):
         dock = json.loads(CONFIG.read_text())['home']['dock']
         self.assertIn('org.omarchy.settings', dock)
         self.assertLessEqual(len(dock), 4)
+
+    def test_games_have_a_folder_by_default(self):
+        folders = json.loads(CONFIG.read_text())['home']['folders']
+        self.assertIn({'name': 'Games', 'categories': ['Game']}, folders)
+
+    def test_an_open_folder_closes_on_home_search_and_launch(self):
+        home = (HOME / 'Home.qml').read_text()
+        for function in ('function goHome()', 'function openSearch()', 'function launch(entry)'):
+            body = home.split(function, 1)[1].split('\n  }\n', 1)[0]
+            self.assertIn('root.openFolder = null', body, function)
+        # And nothing under it takes a tap while it is open.
+        self.assertEqual(home.count('enabled: !root.openFolder'), 3)
 
     def test_search_is_the_launchers(self):
         home = (HOME / 'Home.qml').read_text()

@@ -69,6 +69,87 @@ function pageIds(config) {
   return out
 }
 
+// The folders of home.folders: [{name, apps, categories}]. A folder holds the
+// apps it names (desktop ids) and every app in one of its categories (the
+// desktop entries' Categories, e.g. "Game"), so new games land in a Games
+// folder by themselves. Names are unique; a folder with neither is dropped.
+function folders(config) {
+  var out = []
+  var names = {}
+  var list = Array.isArray(config.folders) ? config.folders : []
+  for (var i = 0; i < list.length; i++) {
+    var f = list[i]
+    if (!f || typeof f !== "object") continue
+    var name = String(f.name || "").trim()
+    if (!name || names[name.toLowerCase()]) continue
+    var apps = Array.isArray(f.apps) ? uniqueIds(f.apps) : []
+    var categories = []
+    var given = Array.isArray(f.categories) ? f.categories : []
+    for (var c = 0; c < given.length; c++) {
+      var category = String(given[c] || "").trim().toLowerCase()
+      if (category && categories.indexOf(category) === -1) categories.push(category)
+    }
+    if (apps.length === 0 && categories.length === 0) continue
+    names[name.toLowerCase()] = true
+    out.push({ name: name, apps: apps, categories: categories })
+  }
+  return out
+}
+
+// The folder an app belongs to, by index, or -1. An app a folder names
+// belongs there before any folder that takes its category.
+function folderOf(list, id, categories) {
+  var key = normalizeId(id)
+  for (var i = 0; i < list.length; i++)
+    if (list[i].apps.indexOf(key) >= 0) return i
+  var cats = (categories || []).map(function(c) { return String(c).toLowerCase() })
+  for (var j = 0; j < list.length; j++)
+    for (var k = 0; k < list[j].categories.length; k++)
+      if (cats.indexOf(list[j].categories[k]) >= 0) return j
+  return -1
+}
+
+function byName(a, b) {
+  var x = String(a).toLowerCase()
+  var y = String(b).toLowerCase()
+  return x < y ? -1 : x > y ? 1 : 0
+}
+
+// Apps ({id, name, categories}, in their order by name) laid out with
+// folders: an app in a folder leaves the list, and each folder that holds
+// any stands where its name sorts among the rest. Items are
+// {app: index} or {folder: name, apps: [index, ...]}, members in name order.
+function group(apps, list) {
+  var members = list.map(function() { return [] })
+  var loose = []
+  for (var i = 0; i < apps.length; i++) {
+    var f = folderOf(list, apps[i].id, apps[i].categories)
+    if (f >= 0) members[f].push(i)
+    else loose.push(i)
+  }
+  var tiles = []
+  for (var j = 0; j < list.length; j++) {
+    if (members[j].length === 0) continue
+    members[j].sort(function(a, b) { return byName(apps[a].name, apps[b].name) })
+    tiles.push({ folder: list[j].name, apps: members[j] })
+  }
+  tiles.sort(function(a, b) { return byName(a.folder, b.folder) })
+  var out = []
+  var t = 0
+  for (var k = 0; k < loose.length; k++) {
+    while (t < tiles.length && byName(tiles[t].folder, apps[loose[k]].name) <= 0) out.push(tiles[t++])
+    out.push({ app: loose[k] })
+  }
+  while (t < tiles.length) out.push(tiles[t++])
+  return out
+}
+
+// A page entry of home.pages that places a folder: "folder:Games".
+function folderToken(id) {
+  var s = String(id || "").trim()
+  return s.toLowerCase().indexOf("folder:") === 0 ? s.substring(7).trim() : ""
+}
+
 // How many rows of icons fit a page of this height.
 function rowsFor(height, cellHeight, rowSpacing, topMargin) {
   return Math.max(1, Math.floor((height - topMargin + rowSpacing) / (cellHeight + rowSpacing)))
@@ -103,6 +184,10 @@ if (typeof module !== "undefined") {
     todayIds: todayIds,
     TODAY: TODAY,
     pageIds: pageIds,
+    folders: folders,
+    folderOf: folderOf,
+    group: group,
+    folderToken: folderToken,
     rowsFor: rowsFor,
     paginate: paginate,
     homeIndex: homeIndex,

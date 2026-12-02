@@ -20,9 +20,13 @@ import "HomeModel.js" as HomeModel
 //
 // The `home:` subtree of shell.json (optional):
 //   "home": { "dock": ["firefox", "foot", "folio", "org.omarchy.settings"],
-//             "pages": [["omacalc", "omactivity"], [...]] }
+//             "pages": [["omacalc", "omactivity"], [...]],
+//             "folders": [{ "name": "Games", "categories": ["Game"] }] }
 // Without "pages", every app the launcher shows and the dock does not is laid
-// out by name across as many pages as it takes.
+// out by name across as many pages as it takes. A folder gathers the apps it
+// names ("apps": desktop ids) and those in its categories into one tile, where
+// its name sorts; "folder:Games" in "pages" places it there instead. A tap on
+// the tile opens it over the home screen.
 Item {
   id: root
 
@@ -72,6 +76,10 @@ Item {
     return out
   }
 
+  readonly property var folderList: HomeModel.folders(root.config)
+  // The folder open over the home screen ({folder, entries}), or null.
+  property var openFolder: null
+
   // Every app the launcher would show, by name, without the dock's.
   readonly property var looseEntries: {
     var revision = DesktopEntries.applications.values.length
@@ -82,6 +90,50 @@ Item {
     var out = []
     for (var i = 0; i < rows.length; i++)
       if (!inDock[rows[i].entry.id]) out.push(rows[i].entry)
+    return out
+  }
+
+  function plain(entries) {
+    return entries.map(function(e) {
+      return { id: HomeModel.normalizeId(e.id), name: String(e.name || ""), categories: e.categories || [] }
+    })
+  }
+
+  // The loose apps as tiles: {entry} for an app, {folder, entries} for a
+  // folder that holds any.
+  readonly property var looseItems: {
+    var entries = root.looseEntries
+    var grouped = HomeModel.group(root.plain(entries), root.folderList)
+    return grouped.map(function(item) {
+      if (item.folder === undefined) return { entry: entries[item.app] }
+      return { folder: item.folder, entries: item.apps.map(function(i) { return entries[i] }) }
+    })
+  }
+
+  // A folder's tile for a "folder:NAME" in home.pages, or null when it
+  // holds nothing.
+  function folderItem(name) {
+    var entries = root.looseEntries
+    var grouped = HomeModel.group(root.plain(entries), root.folderList)
+    for (var i = 0; i < grouped.length; i++)
+      if (grouped[i].folder !== undefined && grouped[i].folder.toLowerCase() === name.toLowerCase())
+        return { folder: grouped[i].folder, entries: grouped[i].apps.map(function(k) { return entries[k] }) }
+    return null
+  }
+
+  // home.pages' ids as tiles.
+  function itemsFor(ids) {
+    var out = []
+    for (var i = 0; i < ids.length; i++) {
+      var name = HomeModel.folderToken(ids[i])
+      if (name) {
+        var folder = root.folderItem(name)
+        if (folder) out.push(folder)
+        continue
+      }
+      var entry = DesktopEntries.byId(ids[i])
+      if (entry) out.push({ entry: entry })
+    }
     return out
   }
 
@@ -193,6 +245,7 @@ Item {
   // Search: the launcher, opened into its search with the keyboard up. A
   // pull down on a page or the Search pill above the dock opens it.
   function openSearch() {
+    root.openFolder = null
     var launcher = root.shell ? root.shell.launcher : null
     if (launcher && typeof launcher.openSearch === "function") launcher.openSearch()
   }
@@ -223,6 +276,7 @@ Item {
     }
     var windows = ToplevelManager.toplevels.values
     for (var i = 0; i < windows.length; i++) windows[i].minimized = true
+    root.openFolder = null
     root.homeRequested()
     return "ok"
   }
@@ -246,6 +300,7 @@ Item {
 
   function launch(entry) {
     if (!entry) return
+    root.openFolder = null
     var open = root.windowFor(entry)
     if (open) {
       // labwc's activate alone leaves a minimised window minimised.
@@ -283,10 +338,10 @@ Item {
       readonly property var appPages: {
         if (root.pageIds) {
           var out = []
-          for (var p = 0; p < root.pageIds.length; p++) out.push(root.entriesFor(root.pageIds[p]).slice(0, home.perPage))
+          for (var p = 0; p < root.pageIds.length; p++) out.push(root.itemsFor(root.pageIds[p]).slice(0, home.perPage))
           return out
         }
-        return HomeModel.paginate(root.looseEntries, home.perPage)
+        return HomeModel.paginate(root.looseItems, home.perPage)
       }
 
       screen: modelData
@@ -332,6 +387,8 @@ Item {
         anchors.bottom: parent.bottom
         orientation: ListView.Horizontal
         snapMode: ListView.SnapOneItem
+        // Under an open folder nothing on the pages takes a tap or a swipe.
+        enabled: !root.openFolder
         highlightRangeMode: ListView.StrictlyEnforceRange
         boundsBehavior: Flickable.StopAtBounds
         highlightMoveDuration: 250
@@ -422,12 +479,20 @@ Item {
             rowSpacing: root.rowSpacing
             Repeater {
               model: page.appPage >= 0 && page.appPage < home.appPages.length ? home.appPages[page.appPage] : []
-              delegate: AppIcon {
+              delegate: Loader {
+                id: tile
                 required property var modelData
-                entry: modelData
                 width: home.cellWidth
                 height: root.cellHeight
-                showLabel: true
+                sourceComponent: tile.modelData.folder !== undefined ? folderTile : appTile
+                Component {
+                  id: appTile
+                  AppIcon { entry: tile.modelData.entry; showLabel: true }
+                }
+                Component {
+                  id: folderTile
+                  FolderIcon { folder: tile.modelData }
+                }
               }
             }
           }
@@ -438,6 +503,7 @@ Item {
       Rectangle {
         id: searchPill
         visible: !(root.hasToday && pages.currentIndex === 0)
+        enabled: !root.openFolder
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: pages.count > 1 ? dots.top : dock.top
         anchors.bottomMargin: 10
@@ -490,6 +556,7 @@ Item {
       Rectangle {
         id: dock
         visible: root.dockEntries.length > 0 && opacity > 0
+        enabled: !root.openFolder
         opacity: 1 - home.todayAmount
         anchors.left: parent.left
         anchors.right: parent.right
@@ -518,6 +585,138 @@ Item {
           }
         }
       }
+
+      // An open folder: its apps over the dimmed home screen. A tap beside
+      // it closes it, as do Home, Search and starting an app.
+      Rectangle {
+        id: folderView
+        anchors.fill: parent
+        color: Qt.rgba(0, 0, 0, 0.5)
+        opacity: root.openFolder ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 160 } }
+        // The folder last shown, kept while it fades out.
+        property var shown: null
+        Connections {
+          target: root
+          function onOpenFolderChanged() { if (root.openFolder) folderView.shown = root.openFolder }
+        }
+
+        // Beside the panel only: a tap between its icons leaves it open.
+        TapHandler {
+          onTapped: function(point) {
+            var p = folderPanel.mapFromItem(folderView, point.position.x, point.position.y)
+            if (p.x < 0 || p.y < 0 || p.x > folderPanel.width || p.y > folderPanel.height) root.openFolder = null
+          }
+        }
+
+        Text {
+          anchors.bottom: folderPanel.top
+          anchors.bottomMargin: 14
+          anchors.horizontalCenter: parent.horizontalCenter
+          text: folderView.shown ? folderView.shown.folder : ""
+          textFormat: Text.PlainText
+          color: "white"
+          font.family: Style.font.menuFamily
+          font.pixelSize: Math.round(Style.font.body * 1.6)
+          font.bold: true
+        }
+
+        Rectangle {
+          id: folderPanel
+          anchors.centerIn: parent
+          width: parent.width - 28
+          height: Math.min(folderGrid.height + 36, parent.height * 0.6)
+          radius: 22
+          color: Qt.rgba(0.12, 0.12, 0.14, 0.92)
+          scale: root.openFolder ? 1 : 0.9
+          Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+          Flickable {
+            anchors.fill: parent
+            anchors.margins: 18
+            contentHeight: folderGrid.height
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            Grid {
+              id: folderGrid
+              columns: root.columns
+              rowSpacing: root.rowSpacing
+              Repeater {
+                model: folderView.shown ? folderView.shown.entries : []
+                delegate: AppIcon {
+                  required property var modelData
+                  entry: modelData
+                  width: Math.floor((folderPanel.width - 36) / root.columns)
+                  height: root.cellHeight
+                  showLabel: true
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // A folder's tile: up to four of its apps' icons in a square, its name
+  // under it. A tap opens it.
+  component FolderIcon: Item {
+    id: folderCell
+    property var folder: null
+
+    Rectangle {
+      id: box
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: root.iconSize
+      height: root.iconSize
+      radius: 14
+      color: Qt.rgba(1, 1, 1, 0.22)
+      border.color: Qt.rgba(1, 1, 1, 0.18)
+      scale: folderTap.pressed ? 0.88 : 1
+      Behavior on scale { NumberAnimation { duration: 90 } }
+
+      Grid {
+        anchors.centerIn: parent
+        columns: 2
+        spacing: 5
+        Repeater {
+          model: folderCell.folder ? folderCell.folder.entries.slice(0, 4) : []
+          delegate: Image {
+            required property var modelData
+            width: Math.round(root.iconSize * 0.34)
+            height: width
+            sourceSize: Qt.size(width * 2, height * 2)
+            source: root.iconFor(modelData)
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            mipmap: true
+          }
+        }
+      }
+    }
+
+    Text {
+      anchors.top: box.bottom
+      anchors.topMargin: 6
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: parent.width - 6
+      text: folderCell.folder ? folderCell.folder.folder : ""
+      textFormat: Text.PlainText
+      color: "white"
+      style: Text.Outline
+      styleColor: Qt.rgba(0, 0, 0, 0.6)
+      font.family: Style.font.menuFamily
+      font.pixelSize: Math.max(12, Style.font.body)
+      horizontalAlignment: Text.AlignHCenter
+      elide: Text.ElideRight
+      maximumLineCount: 1
+    }
+
+    TapHandler {
+      id: folderTap
+      gesturePolicy: TapHandler.DragThreshold
+      onTapped: root.openFolder = folderCell.folder
     }
   }
 
