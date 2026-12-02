@@ -13,6 +13,7 @@
         { "id": "omarchy.indicators", "items": ["Dnd", "StayAwake"] },
         { "id": "omarchy.audio" },
         { "id": "omarchy.bluetooth" },
+        { "id": "omarchy.cellular" },
         { "id": "omarchy.network" },
         { "id": "omarchy.monitor" },
         { "id": "omarchy.power" }

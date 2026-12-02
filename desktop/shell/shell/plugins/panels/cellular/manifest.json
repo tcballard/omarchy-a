@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.cellular",
+  "name": "Cellular",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Mobile data and the modem's signal, from ModemManager",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Cellular",
+    "description": "Mobile data and the modem's signal",
+    "category": "Network",
+    "allowMultiple": false
+  }
+}
