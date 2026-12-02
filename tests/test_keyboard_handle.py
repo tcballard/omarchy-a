@@ -28,7 +28,7 @@ class KeyboardHandle(unittest.TestCase):
         # `hide` tells omarchy-keyboard's policy the person put it away, so a
         # field staying focused does not bring it straight back.
         self.assertIn('"/bin/omarchy-keyboard", "hide"]', self.qml)
-        script = (PROJECT / 'desktop/shell/bin/omarchy-keyboard').read_text()
+        script = (PROJECT / 'desktop/configuration/keyboard.c').read_text()
         self.assertIn('tell_policy("hide")', script)
 
     def test_it_sits_above_the_keyboard_and_takes_no_focus(self):

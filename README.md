@@ -4,11 +4,11 @@ The full [Omarchy](https://omarchy.org/) desktop for Apple A-series iPads, iPhon
 
 <!-- supported:start -->
 
-**For the whole Apple A-series platform, A5 to A13.** Installs confirmed on A5, A7, A8, A8X, A9, A10, A10X, A11 and A12.
+**For the whole Apple A-series platform, A5 to A13.** Installs confirmed on A7, A8, A8X, A9, A10, A10X, A11 and A12.
 
-**Installed and running on** the iPad mini 1, iPad Air, iPad mini 2, iPad mini 4, iPod touch 6, iPad Air 2, iPad 5, iPhone 6s Plus, iPad 6, iPad 7, iPad Pro 2 (12.9-inch), iPhone X and iPhone XR.
+**Installed and running on** the [iPad Air (Cellular)](devices/j72.md), [iPad Air (Wi-Fi)](devices/j71.md), [iPad mini 2 (Cellular)](devices/j86.md), [iPad mini 2 (Wi-Fi)](devices/j85.md), [iPad mini 4 (Cellular)](devices/j97.md), [iPad mini 4 (Wi-Fi)](devices/j96.md), [iPhone 6 Plus](devices/n56.md), [iPod touch 6](devices/n102.md), [iPad Air 2 (Wi-Fi)](devices/j81.md), [iPad 5 (Wi-Fi)](devices/j71s.md), [iPad 5 (Wi-Fi)](devices/j71t.md), [iPhone 6s](devices/n71m.md), [iPhone 6s Plus](devices/n66.md), [iPad 6 (Wi-Fi)](devices/j71b.md), [iPad 7 (Wi-Fi)](devices/j171.md), [iPad Pro 2 (12.9-inch, Wi-Fi)](devices/j120.md), [iPhone X (GSM)](devices/d221.md) and [iPhone XR](devices/n841.md).
 
-**Fully GPU-accelerated desktop on** the iPad mini 4, iPod touch 6, iPad 5, iPhone 6s Plus, iPad 6 and iPad 7.
+**Fully GPU-accelerated desktop on** the [iPad mini 4 (Wi-Fi)](devices/j96.md), [iPod touch 6](devices/n102.md), [iPad 5 (Wi-Fi)](devices/j71s.md), [iPad 5 (Wi-Fi)](devices/j71t.md), [iPhone 6s](devices/n71m.md), [iPhone 6s Plus](devices/n66.md), [iPad 6 (Wi-Fi)](devices/j71b.md) and [iPad 7 (Wi-Fi)](devices/j171.md).
 
 <!-- supported:end -->
 
