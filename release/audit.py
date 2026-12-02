@@ -23,6 +23,8 @@ HELPERS = {'usr/libexec/omarchy-wtype': 'startup cursor helper',
            'usr/libexec/arch-ipad-rotate-output': 'screen rotation daemon',
            'usr/libexec/arch-ipad-auto-brightness': 'ambient-light auto-brightness daemon',
            'usr/libexec/omarchy-powerd': 'power, lock and sleep daemon',
+           'usr/libexec/n61-sahara': 'iPhone 6 MDM9625M Sahara loader',
+           'usr/bin/n61-qmi-probe': 'iPhone 6 QMI diagnostic probe',
            'usr/share/omarchy/trials/wvkbd-mobintl-v0.20-font18-special15-state': 'on-screen keyboard'}
 
 def private_firmware(orchard=None):

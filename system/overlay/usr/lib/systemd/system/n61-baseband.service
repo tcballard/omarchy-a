@@ -1,0 +1,18 @@
+[Unit]
+Description=iPhone 6 (N61) MDM9625M Cellular Baseband Sahara Boot
+After=local-fs.target systemd-udev-settle.service
+Before=ModemManager.service NetworkManager.service
+ConditionPathExists=/lib/firmware/apple/mav10/sbl1.mbn
+ConditionPathExists=/lib/firmware/apple/mav10/bbticket.der
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=N61_BB_FW_DIR=/lib/firmware/apple/mav10
+Environment=N61_SAHARA_BIN=/usr/libexec/n61-sahara
+ExecStart=/usr/libexec/n61-baseband-boot start
+ExecStop=/usr/libexec/n61-baseband-boot stop
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

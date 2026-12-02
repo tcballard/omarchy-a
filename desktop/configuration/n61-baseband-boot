@@ -1,0 +1,136 @@
+#!/bin/sh
+# One-shot cellular baseband boot script for iPhone 6 (N61 / MDM9625M Mav10)
+# Usage: n61-baseband-boot.sh [start|stop]
+set -eu
+
+FW_DIR="${N61_BB_FW_DIR:-/lib/firmware/apple/mav10}"
+SAHARA_BIN="${N61_SAHARA_BIN:-/usr/libexec/n61-sahara}"
+BB_SYSFS="/sys/bus/platform/devices/baseband"
+EHCI_DRV="/sys/bus/platform/drivers/ehci-platform"
+EHCI_DEV="20c500000.usb-ehci"
+
+log() {
+    echo "n61-baseband: $*"
+}
+
+rebind_ehci() {
+    if [ -e "${EHCI_DRV}/${EHCI_DEV}" ]; then
+        echo "${EHCI_DEV}" > "${EHCI_DRV}/unbind"
+        sleep 0.3
+    fi
+    echo "${EHCI_DEV}" > "${EHCI_DRV}/bind"
+    sleep 0.3
+}
+
+wait_for_path() {
+    path="$1"
+    tries="$2"
+    i=0
+    while [ "$i" -lt "$tries" ]; do
+        [ -e "$path" ] && return 0
+        sleep 0.2
+        i=$((i + 1))
+    done
+    return 1
+}
+
+wait_radio_alive() {
+    tries="$1"
+    i=0
+    while [ "$i" -lt "$tries" ]; do
+        if grep -q '^reset_det=in=0' "${BB_SYSFS}/status" 2>/dev/null; then
+            return 0
+        fi
+        sleep 0.2
+        i=$((i + 1))
+    done
+    return 1
+}
+
+cmd="${1:-start}"
+
+case "$cmd" in
+stop)
+    if [ -w "${BB_SYSFS}/control" ]; then
+        log "powering off baseband"
+        echo off > "${BB_SYSFS}/control"
+    fi
+    if [ -e "${EHCI_DRV}/${EHCI_DEV}" ]; then
+        log "unbinding HSIC EHCI controller"
+        echo "${EHCI_DEV}" > "${EHCI_DRV}/unbind"
+    fi
+    exit 0
+    ;;
+start)
+    ;;
+*)
+    echo "Usage: $0 [start|stop]" >&2
+    exit 2
+    ;;
+esac
+
+# Load required kernel modules if not already loaded
+for mod in apple-baseband qcserial qmi_wwan; do
+    modprobe "$mod" 2>/dev/null || true
+done
+
+if [ ! -w "${BB_SYSFS}/control" ]; then
+    echo "n61-baseband: ${BB_SYSFS}/control not found (apple-baseband driver missing?)" >&2
+    exit 1
+fi
+
+if [ ! -f "${FW_DIR}/sbl1.mbn" ] || [ ! -f "${FW_DIR}/bbticket.der" ]; then
+    echo "n61-baseband: firmware missing in ${FW_DIR}" >&2
+    exit 1
+fi
+
+# If already powered, radio alive, and in AMSS QMI mode, succeed immediately
+if [ -e /dev/cdc-wdm0 ] && \
+   grep -q '^powered=1' "${BB_SYSFS}/status" 2>/dev/null && \
+   grep -q '^reset_det=in=0' "${BB_SYSFS}/status" 2>/dev/null; then
+    log "modem already online (/dev/cdc-wdm0 present)"
+    exit 0
+fi
+
+# Clean power-off + EHCI2 rebind so HSIC starts from a known state
+log "resetting baseband and HSIC bus"
+echo off > "${BB_SYSFS}/control"
+sleep 0.5
+rebind_ehci
+
+# Power on into PBL Sahara download mode (05c6:9008 -> /dev/ttyUSB0)
+log "powering on baseband into Sahara mode"
+echo on > "${BB_SYSFS}/control"
+
+if ! wait_for_path /dev/ttyUSB0 50; then
+    echo "n61-baseband: timed out waiting for /dev/ttyUSB0 (05c6:9008)" >&2
+    exit 1
+fi
+
+# Stream SBL1, Apple bbticket.der, and all Mav10 AMSS images
+log "streaming Mav10 firmware from ${FW_DIR}"
+"${SAHARA_BIN}" --dir "${FW_DIR}" -d /dev/ttyUSB0
+
+# Wait for AMSS to release reset_det (radio alive)
+log "waiting for AMSS radio alive (reset_det=0)"
+if ! wait_radio_alive 75; then
+    echo "n61-baseband: timed out waiting for reset_det=0" >&2
+    exit 1
+fi
+
+# Re-enumerate HSIC for AMSS (05c6:9011) and complete host_ready/hsic_ready handshake
+log "re-enumerating HSIC for AMSS (05c6:9011)"
+rebind_ehci
+echo 0 > "${BB_SYSFS}/host_ready"
+echo 0 > "${BB_SYSFS}/hsic_ready"
+sleep 0.2
+echo 1 > "${BB_SYSFS}/hsic_ready"
+sleep 0.2
+echo 1 > "${BB_SYSFS}/host_ready"
+
+if ! wait_for_path /dev/cdc-wdm0 50; then
+    echo "n61-baseband: timed out waiting for /dev/cdc-wdm0" >&2
+    exit 1
+fi
+
+log "baseband ready (/dev/cdc-wdm0 and wwan0 online)"

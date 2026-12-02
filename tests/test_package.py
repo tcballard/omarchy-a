@@ -360,6 +360,8 @@ class Audit(unittest.TestCase):
                                               'usr/libexec/arch-ipad-rotate-output',
                                               'usr/libexec/arch-ipad-auto-brightness',
                                               'usr/libexec/omarchy-powerd',
+                                              'usr/libexec/n61-sahara',
+                                              'usr/bin/n61-qmi-probe',
                                               'usr/share/omarchy/trials/wvkbd-mobintl-v0.20-font18-special15-state'})
         from release.architecture import check_elf
         check_elf(elf('aarch64'), 'aarch64')
