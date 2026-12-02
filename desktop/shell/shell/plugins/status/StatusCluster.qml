@@ -4,12 +4,13 @@ import Quickshell.Services.Pipewire
 import qs.Commons
 import qs.Commons as Commons
 import "../panels/network" as Network
+import "../panels/cellular" as Cellular
 import "../panels/bluetooth" as BluetoothStatus
 import "../panels/power" as Power
 
 // The status cluster (SHELL-SPEC, step 2): mic muted, rotation lock, Focus
 // and Stay Awake while on, Bluetooth while on, Wi-Fi, battery percentage and
-// glyph. The bar's and the lock's: the host passes what only the shell knows
+// glyph, and the modem's signal where ModemManager has a modem. The bar's and the lock's: the host passes what only the shell knows
 // (Focus, Stay Awake) and decides whether a tap does anything (activated,
 // with the module).
 Row {
@@ -27,6 +28,7 @@ Row {
   spacing: Style.space(10)
 
   Network.Status { id: network }
+  Cellular.Status { id: cellular }
   BluetoothStatus.Status { id: bluetooth }
   Power.Status { id: battery }
   RotationLock { id: rotation }
@@ -44,6 +46,8 @@ Row {
     { module: "focus", glyph: "󰖔", shown: root.focusMode },
     { module: "stayAwake", glyph: "", shown: root.stayAwake },
     { module: "bluetooth", glyph: bluetooth.icon, shown: bluetooth.enabled },
+    { module: "cellular", glyph: cellular.icon, shown: cellular.present,
+      label: cellular.registered && cellular.dataEnabled ? cellular.technology : "" },
     { module: "network", glyph: network.icon, shown: network.icon !== "" },
     { module: "battery", glyph: battery.icon, shown: battery.batteryPresent,
       label: battery.displayedPercentage === null ? "" : Commons.I18n.formatNumber(battery.displayedPercentage) + "%" }

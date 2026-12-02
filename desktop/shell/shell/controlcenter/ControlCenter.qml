@@ -14,6 +14,7 @@ import "../plugins/panels/bluetooth/Model.js" as BluetoothModel
 import "../plugins/status" as StatusParts
 import "../plugins/panels/monitor" as Monitor
 import "../plugins/panels/network" as NetworkPanel
+import "../plugins/panels/cellular" as CellularPanel
 import "../plugins/panels/audio" as AudioPanel
 import "../plugins/panels/power" as PowerPanel
 import "../plugins/panels/power/Model.js" as PowerModel
@@ -163,6 +164,7 @@ Item {
     visible: false
     Monitor.Panel { id: displayModule; host: pageHost; bar: pageHost; moduleName: "omarchy.monitor" }
     NetworkPanel.Panel { id: networkModule; host: pageHost; bar: pageHost; moduleName: "omarchy.network" }
+    CellularPanel.Panel { id: cellularModule; host: pageHost; bar: pageHost; moduleName: "omarchy.cellular" }
     AudioPanel.Panel { id: audioModule; host: pageHost; bar: pageHost; moduleName: "omarchy.audio" }
     BluetoothStatus.Panel { id: bluetoothModule; host: pageHost; bar: pageHost; moduleName: "omarchy.bluetooth" }
     PowerPanel.Panel { id: powerModule; host: pageHost; bar: pageHost; moduleName: "omarchy.power" }
@@ -170,6 +172,7 @@ Item {
   readonly property var modules: ({
     "omarchy.monitor": displayModule,
     "omarchy.network": networkModule,
+    "omarchy.cellular": cellularModule,
     "omarchy.audio": audioModule,
     "omarchy.bluetooth": bluetoothModule,
     "omarchy.power": powerModule
@@ -248,6 +251,10 @@ Item {
   }
 
   function toggleWifi() { Networking.wifiEnabled = !Networking.wifiEnabled }
+  // Mobile data: the modem as the Cellular page reads it, so one watcher
+  // serves the tile and the page.
+  readonly property var cellular: cellularModule.cellular
+  function toggleCellular() { if (cellular.present && !cellular.simMissing) cellular.setDataEnabled(!cellular.dataEnabled) }
   function toggleBluetooth() { if (bluetooth.adapter) bluetooth.adapter.enabled = !bluetooth.adapter.enabled }
   function toggleMic() {
     if (UntypedInput.active) { if (UntypedInput.known) UntypedInput.setMuted(!UntypedInput.muted) }
@@ -813,6 +820,20 @@ Item {
             page: "omarchy.bluetooth"
             onActivated: root.toggleBluetooth()
           }
+        }
+
+        // Mobile data, on a device with a modem.
+        Tile {
+          visible: root.cellular.present
+          width: content.width
+          glyph: root.cellular.icon
+          title: Commons.I18n.t("cellular.title")
+          subtitle: cellularModule.statusText
+          on: root.cellular.dataEnabled && !root.cellular.simMissing
+          available: !root.cellular.simMissing
+          focusKey: "cellular"
+          page: "omarchy.cellular"
+          onActivated: root.toggleCellular()
         }
 
         // Brightness and volume: one full-width row each, a phone's taller.
