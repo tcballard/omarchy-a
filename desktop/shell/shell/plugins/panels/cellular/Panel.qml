@@ -14,6 +14,9 @@ Panel {
   ipcTarget: "omarchy.cellular"
 
   Status { id: status }
+  // The page content reads the modem through this: it is built where its
+  // host is, and there the bare id does not resolve (as the other panels'
+  // contents read root's properties).
   readonly property alias cellular: status
 
   readonly property string statusText: {
@@ -48,7 +51,7 @@ Panel {
     anchorItem: button
     owner: root
     bar: root.bar
-    open: root.popupOpen && status.present
+    open: root.popupOpen && root.cellular.present
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
@@ -74,7 +77,7 @@ Panel {
             id: heroIcon
             textFormat: Text.PlainText
             // Orchard: as a control center page, the way back.
-            text: root.hosted ? "󰁍" : status.icon
+            text: root.hosted ? "󰁍" : root.cellular.icon
             color: root.bar.foreground
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.display
@@ -93,9 +96,9 @@ Panel {
 
           ToggleSwitch {
             id: dataSwitch
-            visible: status.present && !status.simMissing
-            checked: status.dataEnabled
-            busy: status.busy
+            visible: root.cellular.present && !root.cellular.simMissing
+            checked: root.cellular.dataEnabled
+            busy: root.cellular.busy
             foreground: root.bar.foreground
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
@@ -140,7 +143,7 @@ Panel {
         // What to do about a missing SIM, in place of details that would all
         // be empty.
         Text {
-          visible: status.present && status.simMissing
+          visible: root.cellular.present && root.cellular.simMissing
           width: parent.width
           wrapMode: Text.Wrap
           textFormat: Text.PlainText
@@ -154,31 +157,31 @@ Panel {
         Column {
           width: parent.width
           spacing: Style.space(8)
-          visible: status.present
+          visible: root.cellular.present
 
           InfoPair {
-            visible: !status.simMissing
+            visible: !root.cellular.simMissing
             label: Commons.I18n.t("cellular.network")
-            value: status.operatorName !== "" ? status.operatorName : "—"
+            value: root.cellular.operatorName !== "" ? root.cellular.operatorName : "—"
           }
           InfoPair {
-            visible: !status.simMissing
+            visible: !root.cellular.simMissing
             label: Commons.I18n.t("cellular.signal")
-            value: status.registered ? Commons.I18n.formatNumber(status.signal) + "%" : "—"
+            value: root.cellular.registered ? Commons.I18n.formatNumber(root.cellular.signal) + "%" : "—"
           }
           InfoPair {
-            visible: !status.simMissing && status.technology !== ""
+            visible: !root.cellular.simMissing && root.cellular.technology !== ""
             label: Commons.I18n.t("cellular.technology")
-            value: status.technology
+            value: root.cellular.technology
           }
           InfoPair {
-            visible: !status.simMissing && !!status.modem && status.modem.ownNumbers.length > 0
+            visible: !root.cellular.simMissing && !!root.cellular.modem && root.cellular.modem.ownNumbers.length > 0
             label: Commons.I18n.t("cellular.number")
-            value: status.modem ? status.modem.ownNumbers.join(", ") : ""
+            value: root.cellular.modem ? root.cellular.modem.ownNumbers.join(", ") : ""
           }
           InfoPair {
             label: Commons.I18n.t("cellular.modem")
-            value: status.modem ? [status.modem.manufacturer, status.modem.model].filter(function(s) { return s !== "" }).join(" ") || "—" : "—"
+            value: root.cellular.modem ? [root.cellular.modem.manufacturer, root.cellular.modem.model].filter(function(s) { return s !== "" }).join(" ") || "—" : "—"
           }
         }
       }

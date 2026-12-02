@@ -105,7 +105,10 @@ Item {
 
   Process {
     id: monitor
-    command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.ModemManager1"]
+    // gdbus only writes when ModemManager signals, so after the shell exits
+    // it would never hit the closed pipe and would linger: the kernel ends
+    // it with the shell instead.
+    command: ["setpriv", "--pdeathsig", "TERM", "--", "gdbus", "monitor", "--system", "--dest", "org.freedesktop.ModemManager1"]
     running: true
     stdout: SplitParser {
       onRead: settle.restart()
