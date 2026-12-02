@@ -19,13 +19,13 @@ import "HomeModel.js" as HomeModel
 // would take ~0.7 s per swipe there.
 //
 // The `home:` subtree of shell.json (optional):
-//   "home": { "dock": ["firefox", "foot", "folio", "org.omarchy.settings"],
+//   "home": { "dock": ["firefox", "folder:Games", "folder:AI", "org.omarchy.settings"],
 //             "pages": [["omacalc", "omactivity"], [...]],
 //             "folders": [{ "name": "Games", "categories": ["Game"] }] }
 // Without "pages", every app the launcher shows and the dock does not is laid
 // out by name across as many pages as it takes. A folder gathers the apps it
 // names ("apps": desktop ids) and those in its categories into one tile, where
-// its name sorts; "folder:Games" in "pages" places it there instead. A tap on
+// its name sorts; "folder:Games" in "pages" or "dock" places it there instead. A tap on
 // the tile opens it over the home screen.
 Item {
   id: root
@@ -53,7 +53,11 @@ Item {
   readonly property int rowSpacing: 18
   readonly property int pageTopMargin: 20
 
-  readonly property var dockEntries: entriesFor(HomeModel.dockIds(root.config, root.columns))
+  // The dock: apps, and folders named "folder:NAME" as in home.pages.
+  readonly property var dockIds: HomeModel.dockIds(root.config, root.columns)
+  readonly property var dockAppEntries: entriesFor(root.dockIds.filter(function(id) { return !HomeModel.folderToken(id) }))
+  readonly property var dockFolders: root.dockIds.map(HomeModel.folderToken).filter(function(name) { return name })
+    .map(function(name) { return name.toLowerCase() })
   readonly property var pageIds: HomeModel.pageIds(root.config)
 
   // Today's cards: Agents, Weather and the calendar unless home.today says
@@ -85,7 +89,7 @@ Item {
     var revision = DesktopEntries.applications.values.length
     if (!root.appLibrary) return []
     var inDock = ({})
-    for (var d = 0; d < root.dockEntries.length; d++) inDock[root.dockEntries[d].id] = true
+    for (var d = 0; d < root.dockAppEntries.length; d++) inDock[root.dockAppEntries[d].id] = true
     var rows = root.appLibrary.sortedEntries("")
     var out = []
     for (var i = 0; i < rows.length; i++)
@@ -100,10 +104,12 @@ Item {
   }
 
   // The loose apps as tiles: {entry} for an app, {folder, entries} for a
-  // folder that holds any.
+  // folder that holds any and is not in the dock.
   readonly property var looseItems: {
     var entries = root.looseEntries
-    var grouped = HomeModel.group(root.plain(entries), root.folderList)
+    var grouped = HomeModel.group(root.plain(entries), root.folderList).filter(function(item) {
+      return item.folder === undefined || root.dockFolders.indexOf(item.folder.toLowerCase()) === -1
+    })
     return grouped.map(function(item) {
       if (item.folder === undefined) return { entry: entries[item.app] }
       return { folder: item.folder, entries: item.apps.map(function(i) { return entries[i] }) }
@@ -136,6 +142,8 @@ Item {
     }
     return out
   }
+
+  readonly property var dockItems: root.itemsFor(root.dockIds)
 
   // ---------------------------------------------------------------- Today
   // The page left of the home page, as a phone's Today view: built-in panels
@@ -555,7 +563,7 @@ Item {
 
       Rectangle {
         id: dock
-        visible: root.dockEntries.length > 0 && opacity > 0
+        visible: root.dockItems.length > 0 && opacity > 0
         enabled: !root.openFolder
         opacity: 1 - home.todayAmount
         anchors.left: parent.left
@@ -567,20 +575,28 @@ Item {
         anchors.bottomMargin: 18
         // Its room is kept while it fades out on Today: the app pages are
         // sized above it.
-        height: root.dockEntries.length > 0 ? root.iconSize + 24 : 0
+        height: root.dockItems.length > 0 ? root.iconSize + 24 : 0
         radius: 18
         color: Qt.rgba(0, 0, 0, 0.45)
 
         Row {
           anchors.centerIn: parent
           Repeater {
-            model: root.dockEntries
-            delegate: AppIcon {
+            model: root.dockItems
+            delegate: Loader {
+              id: dockTile
               required property var modelData
-              entry: modelData
               width: (dock.width - 8) / root.columns
               height: dock.height
-              showLabel: false
+              sourceComponent: dockTile.modelData.folder !== undefined ? dockFolder : dockApp
+              Component {
+                id: dockApp
+                AppIcon { entry: dockTile.modelData.entry; showLabel: false }
+              }
+              Component {
+                id: dockFolder
+                FolderIcon { folder: dockTile.modelData; showLabel: false }
+              }
             }
           }
         }
@@ -664,10 +680,12 @@ Item {
   component FolderIcon: Item {
     id: folderCell
     property var folder: null
+    property bool showLabel: true
 
     Rectangle {
       id: box
       anchors.horizontalCenter: parent.horizontalCenter
+      y: folderCell.showLabel ? 0 : (folderCell.height - height) / 2
       width: root.iconSize
       height: root.iconSize
       radius: 14
@@ -697,6 +715,7 @@ Item {
     }
 
     Text {
+      visible: folderCell.showLabel
       anchors.top: box.bottom
       anchors.topMargin: 6
       anchors.horizontalCenter: parent.horizontalCenter

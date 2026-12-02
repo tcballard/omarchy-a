@@ -105,6 +105,14 @@ class HomeModel(unittest.TestCase):
         items = self.model("m.group(%s, m.folders({folders: [{name: 'Office', categories: ['Office']}]}))" % self.APPS)
         self.assertEqual(items, [{'app': i} for i in range(7)])
 
+    def test_the_dock_can_hold_folders(self):
+        self.assertEqual(self.model("m.dockIds({dock: ['firefox', 'folder:Games', 'folder:AI', 'settings.desktop', 'x']}, 4)"),
+                         ['firefox', 'folder:Games', 'folder:AI', 'settings'])
+        home = (HOME / 'Home.qml').read_text()
+        # In the dock, a folder leaves the pages: one place for each.
+        self.assertIn('root.dockFolders.indexOf(item.folder.toLowerCase()) === -1', home)
+        self.assertIn('FolderIcon { folder: dockTile.modelData; showLabel: false }', home)
+
     def test_pages_place_a_folder_by_name(self):
         self.assertEqual(self.model("['folder:Games', 'Folder: Tools ', 'firefox'].map(m.folderToken)"),
                          ['Games', 'Tools', ''])
