@@ -20,7 +20,10 @@
       ]
     }
   },
-  "home": { "dock": ["firefox", "foot", "folio", "org.omarchy.settings"] },
+  "home": {
+    "dock": ["firefox", "foot", "folio", "org.omarchy.settings"],
+    "folders": [{ "name": "Games", "categories": ["Game"] }]
+  },
   "disabledPlugins": [
     "omarchy.dock", "omarchy.polkit",
     "omarchy.media",
