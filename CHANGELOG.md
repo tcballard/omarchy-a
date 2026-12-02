@@ -40,6 +40,7 @@ Built on orchard 0.3.19.
 
 - 32-bit tablets: the Power and Home buttons work again (the power daemon
   crashed on every press).
+- The password prompt brings up the on-screen keyboard.
 
 ## [0.4.4] - 2026-12-01
 
