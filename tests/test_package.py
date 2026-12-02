@@ -356,6 +356,7 @@ class Audit(unittest.TestCase):
         self.assertEqual(set(audit.HELPERS), {'usr/libexec/omarchy-wtype',
                                               'usr/libexec/omarchy-mute-switch',
                                               'usr/libexec/omarchy-powerctl',
+                                              'usr/share/omarchy/bin/omarchy-keyboard',
                                               'usr/share/omarchy/trials/wvkbd-mobintl-v0.20-font18-special15-state'})
         from release.architecture import check_elf
         check_elf(elf('aarch64'), 'aarch64')

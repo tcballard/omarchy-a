@@ -14,7 +14,7 @@ CC ?= cc
 CFLAGS ?= -O2
 PKG_CONFIG ?= pkg-config
 
-all: $(BUILD)/wvkbd-mobintl $(BUILD)/wtype $(BUILD)/omarchy-mute-switch $(BUILD)/omarchy-powerctl
+all: $(BUILD)/wvkbd-mobintl $(BUILD)/wtype $(BUILD)/omarchy-mute-switch $(BUILD)/omarchy-powerctl $(BUILD)/omarchy-keyboard
 
 $(BUILD)/omarchy-mute-switch: desktop/configuration/mute-switch.c
 	mkdir -p $(BUILD)
@@ -23,6 +23,10 @@ $(BUILD)/omarchy-mute-switch: desktop/configuration/mute-switch.c
 $(BUILD)/omarchy-powerctl: desktop/configuration/powerctl.c
 	mkdir -p $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Wall -Wextra -std=c99 desktop/configuration/powerctl.c $(LDFLAGS) -o $@
+
+$(BUILD)/omarchy-keyboard: desktop/configuration/keyboard.c
+	mkdir -p $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Wall -Wextra -Werror -std=c99 $< $(LDFLAGS) -o $@
 
 $(BUILD)/wvkbd-mobintl:
 	@test -d "$(WVKBD)" || { echo 'Set WVKBD to the wvkbd v0.20 source' >&2; exit 1; }
