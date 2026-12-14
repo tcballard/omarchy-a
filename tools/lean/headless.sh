@@ -52,7 +52,7 @@ wlr-randr
 export OMARCHY_STARTUP_BACKGROUND=$(readlink -f "$HOME/.local/state/omarchy/current/background")
 export QS_NO_RELOAD_POPUP=1 QS_ICON_THEME=Adwaita
 export MALLOC_CONF=narenas:1,tcache:false,dirty_decay_ms:0,muzzy_decay_ms:0
-for mode in 0 1; do
+for mode in 1 0; do
   export OMARCHY_LEAN=$mode
   if [[ $mode == 1 ]]; then export GSK_RENDERER=cairo SDL_RENDER_DRIVER=software; fi
   quickshell -n --no-detailed-logs -p "$OMARCHY_PATH/shell" >"/tmp/shell-$mode.log" 2>&1 &
@@ -72,12 +72,20 @@ for mode in 0 1; do
     awk -v m="$mode" '/^Pss:/{print "mode",m,"shell PSS KiB",$2}' "/proc/$qs/smaps_rollup"
     sleep 1
   done
+  awk '/^(Pss_Anon|Pss_Shmem|Pss_File|Pss|Rss):/ {print FILENAME, $0}' "/proc/$qs/smaps_rollup" "/proc/$lab/smaps_rollup"
+  awk '/^[a-f0-9]+-[a-f0-9]+ / {name=$6; if (name=="") name="anonymous"} /^Pss:/ {kb[name]+=$2} END {for (n in kb) print kb[n],n}' "/proc/$qs/smaps" | sort -rn | sed -n '1,16p'
+  timeout 5 omarchy-shell omarchy.home toggleSearch
+  sleep 2
+  if command -v grim; then timeout 6 grim "/tmp/search-$mode.png" || true; fi
+  timeout 5 omarchy-shell omarchy.home closeSearch
+  sleep 2
+  timeout 5 omarchy-shell shell ping
   kill "$qs"
   wait "$qs" || :
   sleep 1
 done
 CHECK
-trap 'for f in guest/tmp/{compositor.log,shell-*.log,home-*.json,home-*.png}; do if [[ -f "$f" ]]; then cp "$f" evidence/; fi; done; for f in evidence/*.log; do tail -35 "$f" || :; done' EXIT
+trap 'for f in guest/tmp/{compositor.log,shell-*.log,home-*.json,home-*.png,search-*.png}; do if [[ -f "$f" ]]; then cp "$f" evidence/; fi; done; for f in evidence/*.log; do tail -35 "$f" || :; done' EXIT
 timeout -k 5 230 chroot guest /usr/bin/setpriv --reuid=1000 --regid=1000 --clear-groups \
   /usr/bin/env -i PATH=/usr/bin HOME=/home/tablet USER=tablet XDG_RUNTIME_DIR=/run/user/1000 \
   /usr/bin/dbus-run-session /bin/bash /tmp/check-home
