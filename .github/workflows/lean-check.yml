@@ -1,0 +1,37 @@
+name: Lean Home on ARM64
+on:
+  push:
+    branches: [experiment/lean-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  home:
+    if: github.repository == 'tcballard/omarchy-a'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test measurement and rollback helpers
+        run: python3 tools/lean/test_trial.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: omarchy-release-aarch64
+          path: image
+          run-id: 49237515157
+          github-token: ${{ github.token }}
+      - name: Compare the stock and lean Home shell on a disposable ARM64 desktop
+        run: |
+          set -eu
+          df -h .
+          python3 tools/lean/unpack.py
+          mkdir -p guest evidence
+          sudo timeout -k 5 305 unshare --mount --propagation private bash tools/lean/headless.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-evidence
+          path: evidence/
+          retention-days: 7
