@@ -108,9 +108,9 @@ class ControlCenterTilesStay(unittest.TestCase):
 
 
 class HomePagesStayBuilt(unittest.TestCase):
-    def test_every_page_is_kept_built(self):
+    def test_all_pages_stay_built_except_on_lean_sessions(self):
         text = HOME.read_text()
-        self.assertIn('cacheBuffer: Math.max(0, width * (pageCount - 1))', text)
+        self.assertIn('cacheBuffer: Math.max(0, width * (Wallpaper.lean ? Math.min(1, pageCount - 1) : pageCount - 1))', text)
 
     def test_a_tablet_shows_today_cards_two_side_by_side(self):
         text = HOME.read_text()

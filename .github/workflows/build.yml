@@ -325,6 +325,14 @@ jobs:
           [[ -n $OMARCHY_A_VERSION ]]
           export OMARCHY_A_VERSION
           python -m release.package --output out/package --architecture aarch64
+      - name: Keep the phone trial package separate from the install image
+        if: github.ref == 'refs/heads/experiment/lean-desktop'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lean-desktop-aarch64
+          path: out/package/*.pkg.tar.*
+          if-no-files-found: error
+          retention-days: 7
       - name: Build the signed Arch root filesystem
         env:
           VERSION: ${{ needs.orchard.outputs.build_version }}
@@ -354,14 +362,6 @@ jobs:
             --busybox "$tools/busybox" --dropbear "$tools/dropbear" --dropbearkey "$tools/dropbearkey" \
             --output out/release
           python -m release.audit out/release/release.toml
-      - name: Keep the phone trial package separate from the install image
-        if: github.ref == 'refs/heads/experiment/lean-desktop'
-        uses: actions/upload-artifact@v4
-        with:
-          name: lean-desktop-aarch64
-          path: out/package/*.pkg.tar.*
-          if-no-files-found: error
-          retention-days: 7
       # What release.publish takes from a release directory, nothing else.
       - uses: actions/upload-artifact@v4
         with:

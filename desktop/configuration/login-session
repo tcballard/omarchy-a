@@ -210,6 +210,7 @@ for video in /sys/class/video4linux/video*; do
   export LIBVA_DRIVER_NAME=v4l2_request
   if [[ ${WLR_RENDERER:-} == gles2 ]]; then export MOZ_DISABLE_RDD_SANDBOX=1; fi
 done
+export PATH=/usr/local/bin:/usr/bin
 # On a 1 GiB device Home can cost 20–40 MiB on its own. Apply the same
 # threshold as omarchy-a-small-ram, regardless of model. A volatile override
 # lets a tester compare both sessions on the same system without reinstalling.
@@ -231,8 +232,7 @@ if [[ $OMARCHY_LEAN == 1 && $WLR_RENDERER == pixman ]]; then
   export GSK_RENDERER=${GSK_RENDERER:-cairo}
   export SDL_RENDER_DRIVER=${SDL_RENDER_DRIVER:-software}
 fi
-logger -t omarchy-profile -- "lean=$OMARCHY_LEAN ram_kib=$mem_kib renderer=$WLR_RENDERER" || true
-export PATH=/usr/local/bin:/usr/bin
+# End of memory profile.
 # Widevine CDM installed system-wide (AsahiLinux/widevine-installer): the
 # installer exports MOZ_GMP_PATH in /etc/profile.d and environment.d, which
 # this greetd session does not read, so add the directory here when present.

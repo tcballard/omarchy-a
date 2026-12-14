@@ -136,7 +136,7 @@ Item {
   // popup's content, or a card the panel draws for a narrow page) shown on
   // the page as a card. Nothing is copied, so each follows the panel's own
   // changes.
-  // Loaded with the home screen and kept, its data live: the first swipe to
+  // Normally loaded with Home and kept, its data live: the first swipe to
   // Today shows finished cards at once, instead of building them under the
   // finger and growing them when their data arrives.
   property bool todayShown: false
@@ -266,6 +266,12 @@ Item {
     target: "omarchy.home"
     function goHome(): string { return root.goHome() }
     function active(): string { return root.active ? "true" : "false" }
+    function memoryProfile(): string {
+      return JSON.stringify({ lean: Wallpaper.lean, active: root.active,
+        combined: root.paintsStill && root.backdrop.inHome === true,
+        drawn: root.stillReady, today: root.todayLoaded,
+        apps: ToplevelManager.toplevels.values.length })
+    }
     function powerMenu(): string { powerSheet.toggle(); return "ok" }
     function closeSearch(): string { search.close(); return "ok" }
     // Super+Space: the search, over the home screen (the windows go first).
@@ -367,7 +373,6 @@ Item {
       Ui.BackgroundMedia {
         id: still
         anchors.fill: parent
-        z: -1
         readonly property string file: root.paintsStill ? root.backdrop.displayedBackground : ""
         path: Wallpaper.display(file)
         version: Wallpaper.revision
@@ -466,10 +471,8 @@ Item {
         highlightRangeMode: ListView.StrictlyEnforceRange
         boundsBehavior: Flickable.StopAtBounds
         highlightMoveDuration: 250
-        // Every page kept built, so a swipe follows the finger from its
-        // first frame: built as they came into view, the next page's icons
-        // (images, shadowed labels) were made at the start of each swipe.
-        // Keep just the neighbours on a small device, not every app page.
+        // Normal sessions cache every page. At low RAM, build the neighbours
+        // ahead of the swipe, but release pages further away.
         cacheBuffer: Math.max(0, width * (Wallpaper.lean ? Math.min(1, pageCount - 1) : pageCount - 1))
         onContentXChanged: {
           if (Wallpaper.lean && root.hasToday && moving && contentX - originX < width)
