@@ -9,6 +9,11 @@ for node in zero null full urandom random; do
   touch "guest/dev/$node"
   mount --bind "/dev/$node" "guest/dev/$node"
 done
+# Bash's process substitutions open /dev/fd/N to scan plugin manifests.
+ln -s /proc/self/fd guest/dev/fd
+ln -s /proc/self/fd/0 guest/dev/stdin
+ln -s /proc/self/fd/1 guest/dev/stdout
+ln -s /proc/self/fd/2 guest/dev/stderr
 mkdir -p guest/dev/shm
 chmod 1777 guest/dev/shm
 install -d -m 700 -o 1000 -g 1000 guest/run/user/1000
@@ -23,6 +28,7 @@ chroot guest /usr/bin/dbus-uuidgen > guest/etc/machine-id
 cat > guest/tmp/check-home <<'CHECK'
 #!/bin/bash
 set -euxo pipefail
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
 export XDG_RUNTIME_DIR=/run/user/1000 HOME=/home/tablet USER=tablet LOGNAME=tablet
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=labwc QT_QPA_PLATFORM=wayland
 export OMARCHY_PATH=/usr/share/omarchy OMARCHY_TOUCH_MODE=1 OMARCHY_START_LOCKED=1
@@ -57,6 +63,7 @@ for mode in 0 1; do
     sleep 0.3
   done
   sleep 8
+  timeout 5 omarchy-shell shell listPlugins | head -c 390 || :
   timeout 5 omarchy-shell lock status
   timeout 5 omarchy-shell omarchy.home memoryProfile | tee "/tmp/home-$mode.json"
   jq -e --argjson m "$mode" '.active and (.lean == ($m == 1)) and (if $m==1 then .combined and .drawn else true end)' "/tmp/home-$mode.json"
