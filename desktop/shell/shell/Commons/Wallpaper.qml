@@ -13,8 +13,13 @@ Singleton {
   // Tablets decode a square on the long edge, so turning the screen decodes nothing again.
   readonly property bool tablet: Quickshell.env("OMARCHY_TOUCH_MODE") === "1"
 
+  readonly property bool lean: Quickshell.env("OMARCHY_LEAN") === "1"
+
   function decodeSize(native, width, height) {
     if (tablet) width = height = Math.max(width, height)
+    // Keep one square across rotation, lock and Home. At 768 px a decoded
+    // RGBA still costs 2.25 MiB, including when the panel is much larger.
+    if (lean && tablet) width = height = Math.min(width, 768)
     if (native && native.width > 0 && native.height > 0
         && (native.width < width || native.height < height))
       return Qt.size(native.width, native.height)

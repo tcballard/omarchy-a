@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui as Ui
 import "HomeModel.js" as HomeModel
 import "GridModel.js" as LauncherModel
 
@@ -139,7 +140,11 @@ Item {
   // Today shows finished cards at once, instead of building them under the
   // finger and growing them when their data arrives.
   property bool todayShown: false
-  readonly property bool todayLoaded: root.hasToday && root.active
+  // The list briefly starts at index zero even when Home is index one.
+  // Wait for a real swipe before hosting the live panels on small machines.
+  // Keep them after the visit so a text field never loses an unfinished edit.
+  property bool todayVisited: false
+  readonly property bool todayLoaded: root.hasToday && root.active && (!Wallpaper.lean || todayVisited)
 
   // The panel beside the plugin's manifest, as the bar's widget loads it.
   function todayPanelUrl(id) {
@@ -303,7 +308,20 @@ Item {
 
   // ----------------------------------------------------------------- window
 
+  // Paint a still underneath the icons in the existing Home surface. The
+  // background service still owns the file, changes, and video handoff.
+  readonly property var backdrop: Wallpaper.lean && shell ? shell.firstPartyServiceFor("omarchy.background") : null
+  readonly property bool paintsStill: Wallpaper.lean && root.active && !!backdrop && !backdrop.suspended
+    && !!backdrop.displayedBackground && !Util.isVideoPath(backdrop.displayedBackground)
+    && Quickshell.env("OMARCHY_START_LOCKED") === "1"
+  readonly property bool stillReady: {
+    if (!paintsStill || homeWindows.instances.length !== root.screens.length) return false
+    for (var window of homeWindows.instances) if (!window.stillDrawn) return false
+    return true
+  }
+
   Variants {
+    id: homeWindows
     model: root.screens
 
     PanelWindow {
@@ -343,7 +361,31 @@ Item {
       }
 
       screen: modelData
-      color: "transparent"
+      color: root.paintsStill ? Commons.Color.background : "transparent"
+      property int stillFrames: 0
+      readonly property bool stillDrawn: still.ready && stillFrames >= 2
+      Ui.BackgroundMedia {
+        id: still
+        anchors.fill: parent
+        z: -1
+        readonly property string file: root.paintsStill ? root.backdrop.displayedBackground : ""
+        path: Wallpaper.display(file)
+        version: Wallpaper.revision
+        cached: true
+        constrainDecode: true
+        decodeSize: Wallpaper.decodeSize(null, Math.ceil(home.width * home.modelData.devicePixelRatio),
+                                        Math.ceil(home.height * home.modelData.devicePixelRatio))
+        onReadyChanged: home.stillFrames = 0
+        onFailedChanged: {
+          if (!failed || !file) return
+          if (path !== file) Wallpaper.dropCopy(path)
+          else root.backdrop.recoverBackground(file)
+        }
+      }
+      FrameAnimation {
+        running: still.ready && home.stillFrames < 2
+        onTriggered: home.stillFrames += 1
+      }
       anchors { top: true; bottom: true; left: true; right: true }
       // Ignores every exclusive zone and leaves room for the (top) bar itself:
       // respecting zones also obeyed the on-screen keyboard's, so the dock
@@ -427,13 +469,22 @@ Item {
         // Every page kept built, so a swipe follows the finger from its
         // first frame: built as they came into view, the next page's icons
         // (images, shadowed labels) were made at the start of each swipe.
-        cacheBuffer: Math.max(0, width * (pageCount - 1))
+        // Keep just the neighbours on a small device, not every app page.
+        cacheBuffer: Math.max(0, width * (Wallpaper.lean ? Math.min(1, pageCount - 1) : pageCount - 1))
+        onContentXChanged: {
+          if (Wallpaper.lean && root.hasToday && moving && contentX - originX < width)
+            root.todayVisited = true
+        }
+        onMovementEnded: if (root.todayShown) root.todayVisited = true
         clip: true
         // An int property, so a recount that comes to the same number is no
         // change: a new model value resets the view to the first page.
         property int pageCount: HomeModel.pageCount(root.hasToday, home.appPages.length)
         model: pageCount
-        onCurrentIndexChanged: root.todayShown = root.hasToday && currentIndex === 0
+        onCurrentIndexChanged: {
+          root.todayShown = root.hasToday && currentIndex === 0
+          if (root.todayShown && (moving || activeFocus)) root.todayVisited = true
+        }
         function goHome() {
           pages.currentIndex = root.homeIndex
           pages.positionViewAtIndex(root.homeIndex, ListView.Beginning)
@@ -700,11 +751,12 @@ Item {
       y: cell.showLabel ? 0 : (cell.height - height) / 2
       width: cell.iconSize
       height: cell.iconSize
-      sourceSize: Qt.size(cell.iconSize * 2, cell.iconSize * 2)
+      readonly property int pixels: Math.round(cell.iconSize * (Wallpaper.lean ? 1.5 : 2))
+      sourceSize: Qt.size(pixels, pixels)
       source: root.iconFor(cell.entry)
       fillMode: Image.PreserveAspectFit
       smooth: true
-      mipmap: true
+      mipmap: !Wallpaper.lean
       scale: tap.pressed || (reorder.pressed && !cell.dragging) ? 0.88 : 1
       Behavior on scale { NumberAnimation { duration: Style.duration(90) } }
     }
@@ -726,7 +778,7 @@ Item {
       font.family: Style.font.menuFamily
       font.weight: Font.Medium
       font.pixelSize: Math.max(12, Style.font.body)
-      layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+      layer.enabled: !Wallpaper.lean && GraphicsInfo.api !== GraphicsInfo.Software
       layer.effect: MultiEffect {
         shadowEnabled: true
         shadowColor: root.lightTheme ? Qt.rgba(1, 1, 1, 0.7) : Qt.rgba(0, 0, 0, 0.6)

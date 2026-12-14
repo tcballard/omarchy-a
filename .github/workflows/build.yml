@@ -2,7 +2,7 @@ name: Build Omarchy A
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, experiment/lean-desktop]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -88,7 +88,12 @@ jobs:
         env:
           RELEASE: ${{ steps.release.outputs.release }}
         run: |
-          version=$(OMARCHY_A_VERSION=${RELEASE#v} python3 -m release.package --print-version)
+          # A personal fork can have no release tags. This build stays an artifact.
+          if [[ "$GITHUB_REF" == refs/heads/experiment/lean-desktop ]]; then
+            version="0.0.0.lean.r${GITHUB_RUN_NUMBER}.g${GITHUB_SHA:0:8}"
+          else
+            version=$(OMARCHY_A_VERSION=${RELEASE#v} python3 -m release.package --print-version)
+          fi
           echo "omarchy-a $version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - id: resolve
@@ -349,6 +354,14 @@ jobs:
             --busybox "$tools/busybox" --dropbear "$tools/dropbear" --dropbearkey "$tools/dropbearkey" \
             --output out/release
           python -m release.audit out/release/release.toml
+      - name: Keep the phone trial package separate from the install image
+        if: github.ref == 'refs/heads/experiment/lean-desktop'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lean-desktop-aarch64
+          path: out/package/*.pkg.tar.*
+          if-no-files-found: error
+          retention-days: 7
       # What release.publish takes from a release directory, nothing else.
       - uses: actions/upload-artifact@v4
         with:
@@ -367,9 +380,9 @@ jobs:
   userspace-armv7:
     # The 32-bit (armv7h) root of the same commit, for the 32-bit boards: built
     # in Arch Linux ARM's 32-bit environment on an arm64 runner (ci/armv7-container,
-    # ci/build-armv7), beside the 64-bit one.
+    # ci/build-armv7), beside the 64-bit one. The phone trial needs only ARM64.
     if: >-
-      ${{ !cancelled() && needs.orchard.result == 'success' && needs.artwork.result == 'success'
+      ${{ github.ref != 'refs/heads/experiment/lean-desktop' && !cancelled() && needs.orchard.result == 'success' && needs.artwork.result == 'success'
       && (needs.orchard.outputs.release != '' || github.event_name == 'workflow_dispatch' || needs.orchard.outputs.dev == 'true') }}
     needs: [orchard, artwork-check, artwork]
     runs-on: ubuntu-24.04-arm

@@ -45,7 +45,10 @@ Item {
   property string pendingColorsRaw: ""
   property string pendingShellRaw: ""
   property real revealProgress: 1
+  readonly property var homeService: Wallpaper.lean && shell ? shell.firstPartyServiceFor("omarchy.home") : null
+  readonly property bool inHome: !!homeService && homeService.paintsStill === true
   readonly property bool ready: {
+    if (inHome) return homeService.stillReady
     if (isVideo(displayedBackground)) return true
     if (backgrounds.instances.length === 0) return false
     for (var panel of backgrounds.instances) {
@@ -130,7 +133,7 @@ Item {
 
     // Video frames are not fed through the image-only reveal stack. Switching
     // instantly also avoids decoding two full videos during a transition.
-    if (instant || Quickshell.env("QT_QUICK_BACKEND") === "software" || !displayedBackground || isVideo(path) || isVideo(displayedBackground)) {
+    if (instant || Wallpaper.lean || Quickshell.env("QT_QUICK_BACKEND") === "software" || !displayedBackground || isVideo(path) || isVideo(displayedBackground)) {
       oldBackground = ""
       incomingBackground = ""
       preparedBackground = ""
@@ -219,6 +222,7 @@ Item {
 
   function prepareBackground(path) {
     path = String(path || "").trim()
+    if (Wallpaper.lean) return
     // Only a still that is not already on screen is worth decoding ahead.
     if (Quickshell.env("QT_QUICK_BACKEND") === "software") return
     if (!path || isVideo(path) || path === lastTransitionPath || path === displayedBackground) return
@@ -228,6 +232,7 @@ Item {
   }
 
   function requestNativeSize(path) {
+    if (Wallpaper.lean) return
     // The software backend decodes directly at the panel size; it must not
     // depend on a GPU transition or optional ImageMagick executable.
     if (Quickshell.env("QT_QUICK_BACKEND") === "software") return
@@ -402,7 +407,9 @@ Item {
 
   Variants {
     id: backgrounds
-    model: Quickshell.screens
+    // Destroy the extra surface, including its buffers. A disabled Home,
+    // a non-touch desktop or a video continues to use its usual layer.
+    model: root.inHome ? [] : Quickshell.screens
 
     PanelWindow {
       id: panel

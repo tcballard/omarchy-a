@@ -14,6 +14,10 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- On devices below 1.5 GiB, Home draws the wallpaper behind its icons,
+  keeps fewer app pages and loads Today on first use. Stills are softer and
+  change immediately. The normal PIN screen and touch keyboard stay in place.
+
 - Settings → Power has a Battery section: stop charging at 80 %, top up to
   100 % once, or run from the power adapter without charging (orchard#830).
 
