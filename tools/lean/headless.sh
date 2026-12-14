@@ -18,11 +18,11 @@ for rel in Commons/Wallpaper.qml plugins/background/Background.qml plugins/home/
   install -m644 "desktop/shell/shell/$rel" "guest/usr/share/omarchy/shell/$rel"
 done
 install -m755 desktop/configuration/login-session guest/usr/libexec/arch-ipad-login-session
-chroot guest /usr/bin/dbus-uuidgen --ensure=/etc/machine-id
+chroot guest /usr/bin/dbus-uuidgen > guest/etc/machine-id
 # Launch only the real compositor and shell, without device daemons.
 cat > guest/tmp/check-home <<'CHECK'
 #!/bin/bash
-set -euo pipefail
+set -euxo pipefail
 export XDG_RUNTIME_DIR=/run/user/1000 HOME=/home/tablet USER=tablet LOGNAME=tablet
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=labwc QT_QPA_PLATFORM=wayland
 export OMARCHY_PATH=/usr/share/omarchy OMARCHY_TOUCH_MODE=1 OMARCHY_START_LOCKED=1
