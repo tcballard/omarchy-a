@@ -14,6 +14,10 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- Sprig, tcballard’s independent Agent Edition, adds a user-installed task
+  window, local touch app previews and an optional entry in the fork’s Agents
+  panel. Orchard Linux releases and their update channel are unchanged.
+
 - About (fastfetch) names the system "Omarchy A" with its version, and
   shows the update channel (stable or edge) below it, as upstream Omarchy
   shows its version and channel. It no longer says "Omarchy for iPad ·

@@ -1,4 +1,22 @@
-# Omarchy A
+# Sprig · Agent Edition
+
+**An independent fork of [Omarchy A](https://github.com/OrchardLinux/omarchy-a)
+by [Tom Ballard](https://github.com/tcballard).** Based on Orchard Linux.
+This experiment is maintained on `tcballard/omarchy-a:agent-edition` and has
+no upstream endorsement.
+
+[Install Sprig on an existing desktop](sprig/README.md) · [Rust broker](sprig/src) · [Touch UI](sprig/ui)
+
+Ask Codex a question, turn a prompt into a small touch app, try it on a
+background display, then decide whether to install it. The Train bag example
+works offline. The preview runs as your desktop user. Keep the normal kernel,
+launcher, system packages and update channel. A desktop built from this branch
+also recognises the per-user install in the Agents panel.
+
+## Upstream base and hardware coverage
+
+The compatibility information below describes the base system. It does not
+certify Sprig on that hardware.
 
 The full [Omarchy](https://omarchy.org/) desktop for Apple A-series iPads, iPhones and iPods. Built on Arch Linux ARM, with Omarchy's look and feel reworked for touch.
 
@@ -19,7 +37,7 @@ Every device and feature: [Does my device work?](https://github.com/OrchardLinux
 >
 > ☕ The orchard doesn't grow itself: AI, test devices and domains add up. If Orchard Linux is useful to you, [buy me a coffee](https://buymeacoffee.com/henrikklee).
 
-## Install
+## Install the upstream base system only
 
 As with installing any system, back up anything on the device you want to keep. Then, on a Mac or Linux computer, run:
 

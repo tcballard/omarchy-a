@@ -14,6 +14,16 @@ Panel {
   ipcTarget: "omarchy.agents"
   manageIpc: false
 
+  // Sprig is installed per user, independently of Orchard's system package.
+  // No background provider or panel action until the local launcher exists.
+  FileView {
+    id: sprigLauncher
+    path: Quickshell.env("HOME") + "/.local/share/applications/io.github.tcballard.Sprig.desktop"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+  }
+
   // Items inside the panel's lazily built content, null until it first
   // opens. Code inside the content reaches its own ids directly.
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
@@ -1727,6 +1737,18 @@ Panel {
                   onClicked: adding ? root.cancelAdd() : root.addAccount()
                 }
               }
+            }
+          }
+
+          Button {
+            visible: sprigLauncher.loaded && root.addStage === ""
+            width: column.width
+            height: Style.space(46)
+            text: "Sprig  /  Agent Edition"
+            font.family: root.fontFamily
+            onClicked: {
+              Util.execArgv([Quickshell.env("HOME") + "/.local/share/sprig/sprig"])
+              root.close()
             }
           }
 

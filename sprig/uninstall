@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+name=io.github.tcballard.Sprig
+data=$HOME/.local/share
+dest=$data/sprig
+state=$HOME/.local/state/sprig
+[[ -f $dest/.sprig-edition ]] || { echo 'No Sprig installation here.' >&2; exit 1; }
+[[ $# == 0 || ( $# == 1 && $1 == --purge ) ]] || { echo 'Usage: uninstall [--purge]'; exit 1; }
+exec 9>"$state/lock"
+flock -n 9 || { echo "Close Sprig and finish pending tasks first." >&2; exit 1; }
+rm -f "$data/applications/$name.desktop" "$dest/sprig" "$dest/uninstall"
+if [[ ${1:-} == --purge ]]; then
+    rm -f "$data/applications/$name".tool[0-9]*.desktop "$state/tasks.json" "$dest/.sprig-edition"
+    rm -rf "$dest/tools"
+    echo "Removed Sprig history, generated apps and their saved data."
+else
+    echo "Kept local history and generated apps. Reinstall to reopen Sprig."
+fi
+if [[ ! -d $dest/tools ]]; then rm -f "$data/icons/hicolor/scalable/apps/$name.svg"; fi

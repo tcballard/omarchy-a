@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Run this from an unpacked Sprig field kit on a Linux host.
+set -euo pipefail
+cd "$(dirname "$0")"
+command -v orchard >/dev/null || { echo "Orchard CLI required." >&2; exit 1; }
+sha256sum -c SHA256SUMS
+remote=$(timeout 25 orchard exec -- sh -ec '
+  [ "$(id -u)" != 0 ] && [ "$(uname -m)" = aarch64 ] && [ -d /usr/share/omarchy ] || {
+    echo "Connect the installed ARM64 Omarchy A desktop as its normal user." >&2; exit 1;
+  }
+  command -v qml6 >/dev/null
+  mktemp -d /tmp/sprig.XXXXXXXXXX
+' </dev/null)
+[[ $remote =~ ^/tmp/sprig\.[a-zA-Z0-9]{10}$ ]] || { echo "Unexpected temporary directory" >&2; exit 1; }
+kit=$(mktemp)
+cleanup(){
+    rm -f -- "$kit"
+    timeout 12 orchard exec -- rm -rf -- "$remote" </dev/null || echo "Could not remove $remote" >&2
+}
+trap cleanup EXIT
+tar -czf "$kit" sprig install uninstall deploy ui/sprig.svg SHA256SUMS
+timeout 90 orchard push "$kit" "$remote/kit.tgz"
+timeout 45 orchard exec -- sh -ec 'cd "$1"; tar -xzf kit.tgz; bash install' sh "$remote" </dev/null

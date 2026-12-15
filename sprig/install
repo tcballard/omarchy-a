@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Per-user preview. No pacman changes, shell replacement or privilege escalation.
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+bin=${1:-./sprig}
+[[ $(id -u) != 0 ]] || { echo "Run as the logged-in desktop user." >&2; exit 1; }
+command -v qml6 >/dev/null || { echo 'qml6 is required. Install qt6-declarative first.' >&2; exit 1; }
+[[ -n ${XDG_RUNTIME_DIR:-} ]] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+[[ -d $XDG_RUNTIME_DIR && -O $XDG_RUNTIME_DIR ]] || { echo 'Log into the desktop first.' >&2; exit 1; }
+[[ $HOME =~ ^/[a-zA-Z0-9/._-]+$ ]] || { echo 'Unsupported home path' >&2; exit 1; }
+if [[ $bin == ./sprig && -f SHA256SUMS ]]; then sha256sum -c SHA256SUMS; fi
+name=io.github.tcballard.Sprig
+data=$HOME/.local/share
+dest=$data/sprig
+apps=$data/applications
+icons=$data/icons/hicolor/scalable/apps
+state=$HOME/.local/state/sprig
+mkdir -p "$dest" "$apps" "$icons" "$state"
+exec 9>"$state/lock"
+flock -n 9 || { echo 'Close Sprig and wait for running tasks to finish.' >&2; exit 1; }
+if [[ ( -e $dest/sprig || -e $apps/$name.desktop ) && ! -f $dest/.sprig-edition ]]; then
+    echo 'Existing files are not owned by this installer.' >&2; exit 1
+fi
+install -m 755 "$bin" "$dest/sprig.new"
+"$dest/sprig.new" doctor
+touch "$dest/.sprig-edition"
+mv "$dest/sprig.new" "$dest/sprig"
+install -m 755 uninstall "$dest/uninstall"
+install -m 644 ui/sprig.svg "$icons/$name.svg"
+tmp=$(mktemp "$apps/.sprig-XXXXXX")
+cat > "$tmp" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Sprig
+GenericName=Agent Edition
+Comment=Ask Codex and build small touch apps
+Exec=$dest/sprig
+Icon=$name
+Terminal=false
+Categories=Utility;
+DESKTOP
+mv "$tmp" "$apps/$name.desktop"
+echo "Installed Sprig for $(id -un). Open Sprig in the launcher."
+echo "Remove with $dest/uninstall"

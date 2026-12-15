@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Package the independent app, never a replacement for orchard build.
+set -euo pipefail
+cd "$(dirname "$0")"
+target=${1:-aarch64-unknown-linux-musl}
+[[ $target =~ ^(aarch64|armv7|x86_64)-unknown-linux-(musl|musleabihf|gnu)$ ]] || exit 2
+bin=target/$target/release/sprig
+[[ -x $bin ]] || { echo "Build $target first." >&2; exit 1; }
+dir=target/dist/Sprig
+mkdir -p "$dir/ui"
+install -m 755 "$bin" install uninstall deploy "$dir/"
+install -m 644 ui/sprig.svg "$dir/ui/"
+install -m 644 ../LICENSE README.md "$dir/"
+(cd "$dir" && sha256sum sprig install uninstall deploy ui/sprig.svg > SHA256SUMS)
+tar -C target/dist -czf "target/Sprig-${target%%-*}.tar.gz" Sprig
+sha256sum "target/Sprig-${target%%-*}.tar.gz"
