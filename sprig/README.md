@@ -89,6 +89,7 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked
+bash tests/deploy.sh
 python3 tests/smoke.py
 SPRIG_REQUIRE_LABWC=1 python3 tests/smoke.py
 rustup target add aarch64-unknown-linux-musl

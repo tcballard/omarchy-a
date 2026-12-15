@@ -19,7 +19,7 @@ jobs:
       - name: Install test dependencies
         run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends curl ca-certificates gcc libc6-dev git python3 qml-qt6 qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtquick-layouts qml6-module-qtqml-workerscript qml6-module-qtcore qml6-module-qtquick qt6-wayland labwc xwayland xkb-data fonts-dejavu-core qemu-user
+          apt-get install -y --no-install-recommends curl ca-certificates gcc libc6-dev git python3 util-linux qml-qt6 qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtquick-layouts qml6-module-qtqml-workerscript qml6-module-qtcore qml6-module-qtquick qt6-wayland labwc xwayland xkb-data fonts-dejavu-core qemu-user
           curl -fsSL https://sh.rustup.rs -o /tmp/rustup.sh
           sh /tmp/rustup.sh -y --profile minimal --default-toolchain 1.90.0 --component clippy,rustfmt --target aarch64-unknown-linux-musl
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -30,6 +30,8 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
           cargo build --locked
+          chmod -R a+rX target/debug
+          runuser -u nobody -- bash tests/deploy.sh
           SPRIG_REQUIRE_LABWC=1 python3 tests/smoke.py
       - name: Test the ARM64 executable with QEMU
         working-directory: sprig
@@ -43,3 +45,24 @@ jobs:
         with:
           name: sprig-aarch64
           path: sprig/target/Sprig-aarch64.tar.gz
+  desktop:
+    if: github.repository == 'tcballard/omarchy-a'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: OrchardLinux/orchard
+          path: .orchard
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test the base desktop including power and keyboard IPC
+        run: |
+          pkg-config --exists libsystemd || { sudo apt-get update || true; sudo apt-get install -y libsystemd-dev; }
+          python -m pip install -e './.orchard[validate]'
+          OMARCHY_TEST_REQUIRE_SD_BUS=1 ORCHARD_SRC="$PWD/.orchard/src" python -m unittest discover -s tests -v
