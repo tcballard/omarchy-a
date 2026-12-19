@@ -13,6 +13,14 @@ HERE = PROJECT / 'desktop'
 
 @unittest.skipUnless(shutil.which('bash'), 'bash runs desktop/install-tree')
 class PackageStagingTests(unittest.TestCase):
+    def test_privacy_controls_ship_together(self):
+        target = tree()
+        for name in ("omarchy-privacy", "omarchy-vault", "uwsm-app"):
+            self.assertEqual(mode(target / "usr/share/omarchy/bin" / name), 0o755)
+            self.assertEqual(os.readlink(target / "usr/bin" / name), "/usr/share/omarchy/bin/" + name)
+        for path in ("Commons/Privacy.qml", "settings/PrivacyPage.qml"):
+            self.assertTrue((target / "usr/share/omarchy/shell" / path).is_file())
+
     def test_xr_haptics_session_files(self):
         target = tree()
         units = target / 'usr/lib/systemd/user'

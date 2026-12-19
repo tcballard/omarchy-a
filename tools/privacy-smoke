@@ -1,0 +1,61 @@
+#!/bin/bash
+# Test a checkout from the tablet or an ARM guest without replacing its shell,
+# updating packages, touching storage mappings or leaving a test policy behind.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD/desktop/shell
+export PATH="$root/bin:$PATH"
+case $#:$* in
+  0:|1:--preview|1:--calculator) ;;
+  *) echo 'Usage: tools/privacy-smoke [--preview|--calculator]' >&2; exit 2 ;;
+esac
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export XDG_CONFIG_HOME=$tmp/config XDG_STATE_HOME=$tmp/state
+mkdir -p "$XDG_CONFIG_HOME/omarchy"
+printf 'Platform %s, %s byte pages\n' "$(uname -m)" "$(getconf PAGESIZE)"
+report=$(timeout -k 2 20 omarchy-privacy doctor)
+printf '%s\n' "$report"
+timeout -k 2 5 omarchy-privacy set recents on
+timeout -k 2 5 omarchy-privacy offline omacalc on
+timeout -k 2 5 omarchy-privacy status | jq -e '.offline == ["omacalc"] and .recents and (.clipboard | not)' >/dev/null
+echo 'Temporary policy saved and read back.'
+supported=0
+if jq -e '.sandbox == true' <<<"$report" >/dev/null; then
+  # With no user manager the scope fallback is synchronous. No display is
+  # needed for this part. Compare host namespaces, not a failed HTTP request.
+  echo private > "$tmp/canary"
+  XDG_RUNTIME_DIR='' WAYLAND_DISPLAY='' OMARCHY_UWSM_FAST=0 \
+    timeout -k 2 10 uwsm-app -a omacalc -- /bin/sh -ec '
+      test "$HOME" = /home/app
+      test ! -e "$1"
+      test "$(readlink /proc/self/ns/net)" != "$2"
+      test "$(readlink /proc/self/ns/mnt)" != "$3"
+      test ! -e /run/dbus
+      test ! -e /dev/snd
+      test ! -e /dev/video0
+    ' probe "$tmp/canary" "$(readlink /proc/self/ns/net)" "$(readlink /proc/self/ns/mnt)"
+  echo 'Offline launch passed. Host file hidden, network and mount namespaces separate.'
+  supported=1
+else
+  echo 'Offline unavailable. Check bubblewrap, util-linux and user namespaces.' >&2
+fi
+
+case ${1:-} in
+  --calculator)
+    (( supported )) || exit 1
+    : "${WAYLAND_DISPLAY:?Run this from a terminal on the desktop}"
+    timeout -k 5 180 omarchy-privacy launch omacalc -- omacalc ;;
+  --preview)
+    : "${WAYLAND_DISPLAY:?Run this from a terminal on the desktop}"
+    # A separate window and configuration. Only load the settings page,
+    # never a second desktop, clipboard watcher or notification server.
+    export OMARCHY_PATH=$root
+    mkdir "$tmp/preview"
+    for part in Commons Ui settings services plugins; do
+      ln -s "$root/shell/$part" "$tmp/preview/$part"
+    done
+    cp tools/privacy-preview.qml "$tmp/preview/shell.qml"
+    timeout -k 5 300 qs -p "$tmp/preview/shell.qml" ;;
+esac
+(( supported ))
