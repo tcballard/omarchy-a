@@ -1,0 +1,206 @@
+#!/usr/bin/python3 -I
+"""Settings and launch policy shared by the Omarchy A shell and its consumers."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "omarchy"
+POLICY = CONFIG / "privacy.json"
+SWITCHES = ("clipboard", "notifications", "recents", "signedUpdates")
+DEFAULT = dict.fromkeys(SWITCHES, False) | {"offline": []}
+BWRAP = "/usr/bin/bwrap"
+UNSHARE = "/usr/bin/unshare"
+PACMAN_CONF = "/usr/bin/pacman-conf"
+
+
+def app_id(name):
+    if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9._+-]{0,254}", name):
+        raise ValueError("invalid desktop ID")
+    normal = name.removesuffix(".desktop")
+    if normal.endswith(".desktop"):
+        raise ValueError("invalid desktop ID")
+    return normal
+
+
+def read():
+    try:
+        with POLICY.open() as stream:
+            data = json.load(stream)
+    except FileNotFoundError:
+        if POLICY.is_symlink():
+            raise
+        return DEFAULT.copy()
+    if (not isinstance(data, dict) or data.keys() != DEFAULT.keys()
+            or any(type(data[key]) is not bool for key in SWITCHES)
+            or not isinstance(data["offline"], list)
+            or any(app_id(x) != x for x in data["offline"])):
+        raise ValueError(f"invalid policy in {POLICY}")
+    return data
+
+
+def change(key, value, name=None):
+    if value not in ("on", "off"):
+        raise ValueError("expected on or off")
+    CONFIG.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (CONFIG / ".privacy.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = read()
+        if key == "offline":
+            ids = set(data[key])
+            (ids.add if value == "on" else ids.discard)(app_id(name))
+            data[key] = sorted(ids)
+        elif key in SWITCHES:
+            data[key] = value == "on"
+        else:
+            raise ValueError("unknown setting")
+        with tempfile.NamedTemporaryFile(dir=CONFIG, mode="w", delete=False) as output:
+            try:
+                json.dump(data, output, sort_keys=True)
+                output.write("\n")
+                output.flush()
+                os.fsync(output.fileno())
+                os.replace(output.name, POLICY)
+            finally:
+                Path(output.name).unlink(missing_ok=True)
+
+
+def sandbox(command, display=True, document=None):
+    # Begin with an empty network namespace, including no configured loopback.
+    # Mount a fresh root, home, /tmp, /dev and /proc. No session bus, sound
+    # server, GPU, X11, ssh-agent, host runtime directory or host home.
+    args = [UNSHARE, "--user", "--map-current-user", "--net", "--", BWRAP,
+            "--unshare-user", "--disable-userns", "--unshare-ipc", "--unshare-pid",
+            "--unshare-uts", "--new-session", "--cap-drop", "ALL",
+            "--ro-bind", "/usr", "/usr", "--proc", "/proc", "--dev", "/dev",
+            "--tmpfs", "/tmp", "--dir", "/home", "--perms", "0700", "--dir", "/home/app",
+            "--perms", "0700", "--dir", "/run/app", "--chdir", "/home/app",
+            "--clearenv", "--setenv", "HOME", "/home/app", "--setenv", "PATH", "/usr/bin:/bin",
+            "--setenv", "XDG_RUNTIME_DIR", "/run/app", "--setenv", "LANG", "C.UTF-8",
+            "--setenv", "QT_QUICK_BACKEND", "software", "--setenv", "LIBGL_ALWAYS_SOFTWARE", "1"]
+    for name in ("bin", "sbin", "lib", "lib64"):
+        path = Path("/") / name
+        if path.is_symlink():
+            args += ["--symlink", os.readlink(path), str(path)]
+        elif path.is_dir():
+            args += ["--ro-bind", str(path), str(path)]
+    for path in ("/etc/fonts", "/etc/ld.so.cache", "/etc/localtime", "/etc/xdg/qt6ct"):
+        if Path(path).exists():
+            args += ["--ro-bind", path, path]
+    if display and os.environ.get("WAYLAND_DISPLAY"):
+        name = os.environ["WAYLAND_DISPLAY"]
+        runtime = Path(os.environ.get("XDG_RUNTIME_DIR", ""))
+        if runtime.is_absolute() and Path(name).parent == runtime:
+            name = Path(name).name
+        if not runtime.is_absolute() or not re.fullmatch(r"wayland-[0-9]+", name):
+            raise ValueError("expected a local Wayland socket")
+        socket = runtime / name
+        info = socket.lstat()
+        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+            raise ValueError("unsafe Wayland socket")
+        args += ["--ro-bind", str(socket), "/run/app/wayland-0", "--setenv", "WAYLAND_DISPLAY",
+                 "wayland-0", "--setenv", "QT_QPA_PLATFORM", "wayland", "--setenv", "GDK_BACKEND", "wayland"]
+    if document:
+        path = Path(document).resolve(strict=True)
+        if not path.is_file():
+            raise ValueError("select a single regular file")
+        target = "/input/" + path.name
+        args += ["--ro-bind", str(path), target]
+        command = [*command, target]
+    return [*args, "--", *command]
+
+
+def isolated(command, document=None):
+    args = sandbox(command, document=document)
+    # Neither inherited session secrets nor extra file descriptors should
+    # cross this boundary, even when started by a helper instead of the UI.
+    os.closerange(3, os.sysconf("SC_OPEN_MAX"))
+    os.chdir("/")
+    os.execve(args[0], args, {"PATH": "/usr/bin:/bin"})
+
+
+def probe():
+    try:
+        check = ('test ! -e /dev/snd && test ! -e /run/dbus && test "$HOME" = /home/app '
+                 '&& test "$(readlink /proc/self/ns/net)" != "$1" '
+                 '&& test "$(readlink /proc/self/ns/mnt)" != "$2"')
+        args = sandbox(["/bin/sh", "-c", check, "probe", os.readlink("/proc/self/ns/net"),
+                        os.readlink("/proc/self/ns/mnt")], display=False)
+        return subprocess.run(args, cwd="/", env={"PATH": "/usr/bin:/bin"}, timeout=5,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def packages_required(level):
+    # pacman-conf resolves Include directives and inheritance. Database
+    # signing is independent of the package signature and trust requirements.
+    required = trusted = None
+    for flag in level.split():
+        if flag.startswith("Database"):
+            continue
+        flag = flag.removeprefix("Package")
+        if flag in ("Required", "Optional", "Never"):
+            required = flag == "Required"
+        elif flag in ("TrustedOnly", "TrustAll"):
+            trusted = flag == "TrustedOnly"
+        else:
+            return False
+    return bool(required and trusted)
+
+
+def repositories():
+    def query(*args):
+        return subprocess.check_output([PACMAN_CONF, *args], text=True, timeout=3,
+                                       stderr=subprocess.DEVNULL).strip()
+    try:
+        names = query("--repo-list").splitlines()
+        return {name: packages_required(query("--repo", name, "SigLevel")) for name in names}
+    except (OSError, subprocess.SubprocessError):
+        return {}
+
+
+def main(args):
+    match args:
+        case ["status"]:
+            print(json.dumps(read()))
+        case ["doctor"]:
+            print(json.dumps({"sandbox": probe(), "repositories": repositories(),
+                              "cryptsetup": os.access("/usr/bin/cryptsetup", os.X_OK),
+                              "mapper": Path("/dev/mapper/control").exists()}))
+        case ["guard-update"]:
+            if read()["signedUpdates"]:
+                repos = repositories()
+                if not repos or not all(repos.values()):
+                    raise ValueError("cannot confirm required trusted signatures on all pacman repositories")
+        case ["set", key, value] if key in SWITCHES:
+            change(key, value)
+        case ["offline", name, value]:
+            if value == "on" and app_id(name) == "org.omarchy.settings":
+                raise ValueError("Settings is part of the shell")
+            change("offline", value, name)
+        case ["launch", name, "--", exe, *rest]:
+            if name.removesuffix(".desktop") in read()["offline"]:
+                isolated([exe, *rest])
+            else:
+                os.execvp(exe, [exe, *rest])
+        case ["run", "--", exe, *rest]:
+            isolated([exe, *rest])
+        case ["view", document, "--", exe, *rest]:
+            isolated([exe, *rest], document)
+        case _:
+            raise ValueError("usage: omarchy-privacy status | doctor | set "
+                             "{clipboard,notifications,recents,signedUpdates} on|off | offline ID on|off | "
+                             "launch ID -- CMD... | run -- CMD... | view FILE -- CMD... | guard-update")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (OSError, ValueError, RecursionError) as error:
+        sys.exit(f"omarchy-privacy: {error}")

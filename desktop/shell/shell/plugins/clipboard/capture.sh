@@ -6,6 +6,11 @@
 
 set -o pipefail
 
+# A running watcher may outlive the UI switch. Check before touching even
+# a temporary file, including for an image.
+policy="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/privacy.json"
+jq -e '.clipboard == true' "$policy" >/dev/null 2>&1 || exit 0
+umask 077
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
 IMAGE_DIR="$STATE_DIR/clipboard-images"
 mkdir -p "$IMAGE_DIR"

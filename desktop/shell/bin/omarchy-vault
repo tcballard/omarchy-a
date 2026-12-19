@@ -1,0 +1,104 @@
+#!/usr/bin/python3 -I
+"""An optional, separate LUKS2 volume. Never accepts a device or a path."""
+import fcntl
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+
+BASE = Path("/var/lib/omarchy-vault")
+MAPPER = Path("/dev/mapper")
+RUNTIME = Path("/run")
+MIB = 1024 * 1024
+TOOLS = ("cryptsetup", "mkfs.ext4", "mount", "umount")
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def secure(path, directory=False):
+    info = path.lstat()
+    check = stat.S_ISDIR if directory else stat.S_ISREG
+    if info.st_uid != 0 or not check(info.st_mode) or info.st_mode & 0o077:
+        raise ValueError(f"expected a private root-owned path at {path}")
+
+
+def operate(action, uid, size=0):
+    name = f"omarchy-private-{uid}"
+    image, device, target = BASE / f"{uid}.luks", MAPPER / name, RUNTIME / name
+    mounted = os.path.ismount(target)
+    if action == "status":
+        print("mounted" if mounted else "mapped" if device.exists() else "closed" if image.exists() else "absent")
+        return
+    if action == "close":
+        if mounted:
+            # A busy volume stays open. Never detach lazily or force the close.
+            run("umount", target)
+        if device.exists():
+            run("cryptsetup", "close", name)
+        return
+    if device.exists() or mounted:
+        raise ValueError("volume already open")
+    target.mkdir(mode=0o700, exist_ok=True)
+    secure(target, directory=True)
+    if action == "create":
+        if not 128 <= size <= 8192:
+            raise ValueError("choose 128 to 8192 MiB")
+        if shutil.disk_usage(BASE).free < (size + 512) * MIB:
+            raise ValueError("leave at least 512 MiB free")
+        # Only a brand new file can reach luksFormat. Keep it on failure
+        # for inspection, and never recreate it on a subsequent attempt.
+        with image.open("xb") as volume:
+            os.posix_fallocate(volume.fileno(), 0, size * MIB)
+        secure(image)
+        run("cryptsetup", "luksFormat", "--type", "luks2", "--verify-passphrase",
+            "--pbkdf", "argon2id", "--pbkdf-memory", "65536", "--pbkdf-parallel", "1", image)
+    secure(image)
+    run("cryptsetup", "open", "--type", "luks2", image, name)
+    try:
+        if action == "create":
+            run("mkfs.ext4", "-q", device)
+        run("mount", "-i", "-t", "ext4", "-o", "nodev,nosuid,noexec", device, target)
+        try:
+            if action == "create":
+                target.chmod(0o700)
+                os.chown(target, uid, -1)
+        except BaseException:
+            run("umount", target)
+            raise
+    except BaseException:
+        run("cryptsetup", "close", name)
+        raise
+    print(f"Open at {target}. Close with sudo omarchy-vault close before leaving the device.")
+
+
+def main(args):
+    if args not in (["open"], ["close"], ["status"]) and not (len(args) == 2 and args[0] == "create"):
+        raise ValueError("usage: sudo omarchy-vault create MiB | open | close | status")
+    uid = int(os.environ.get("SUDO_UID", "0"))
+    if os.geteuid() != 0 or uid <= 0:
+        raise ValueError("run with sudo from your regular account")
+    os.environ.clear()
+    os.environ["PATH"] = "/usr/bin:/usr/sbin:/bin:/sbin"
+    os.chdir("/")
+    os.umask(0o077)
+    if args[0] in ("create", "open"):
+        if not sys.stdin.isatty():
+            raise ValueError("use an interactive terminal for the passphrase")
+        if not (MAPPER / "control").exists() or not all(shutil.which(t) for t in TOOLS):
+            raise ValueError("requires device mapper, cryptsetup, e2fsprogs and util-linux")
+    BASE.mkdir(mode=0o700, exist_ok=True)
+    secure(BASE, directory=True)
+    with (BASE / f"{uid}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        operate(args[0], uid, int(args[1]) if len(args) == 2 else 0)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"omarchy-vault: {error}")

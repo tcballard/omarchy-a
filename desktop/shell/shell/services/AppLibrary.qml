@@ -206,7 +206,7 @@ Item {
     var command = (entry.command || []).map(String).filter(function(word) { return !/^%[a-zA-Z]$/.test(word) })
     // A terminal entry, or one without a command, stays with Quickshell's runner.
     if (entry.runInTerminal || command.length === 0) {
-      entry.execute()
+      if (!Privacy.offline(id)) entry.execute()
       return
     }
     var argv = ["uwsm-app", "-a", id, "--"].concat(command)

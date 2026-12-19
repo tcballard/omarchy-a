@@ -22,7 +22,8 @@ Item {
 
   property bool opened: false
   property string query: ""
-  property var recentFiles: []
+  property var fileCache: []
+  readonly property var recentFiles: Privacy.recents ? fileCache : []
   property double now: Date.now()
 
   readonly property var menu: {
@@ -156,6 +157,7 @@ Item {
   }
 
   readonly property var recentAppRows: {
+    if (!Privacy.recents) return []
     var stamps = recentAppStamps.rows
     // The desktop entries arrive after startup: look again when they do.
     var entries = DesktopEntries.applications.values.length
@@ -355,9 +357,9 @@ Item {
       onStreamFinished: {
         try {
           var parsed = JSON.parse(text)
-          root.recentFiles = Array.isArray(parsed) ? parsed : []
+          root.fileCache = Privacy.recents && Array.isArray(parsed) ? parsed : []
         } catch (e) {
-          root.recentFiles = []
+          root.fileCache = []
         }
       }
     }
@@ -440,7 +442,7 @@ Item {
     root.now = Date.now()
     root.zone = ""
     root.cursorShown = false
-    if (Date.now() - recentFilesProc.lastRead >= 30000) recentFilesProc.running = true
+    if (Privacy.recents && Date.now() - recentFilesProc.lastRead >= 30000) recentFilesProc.running = true
   }
 
   function follow(amount) {

@@ -169,7 +169,7 @@ done
     var app = root.app
     root.close()
     if (e.kind === "action") {
-      e.action.execute()
+      if (app && !Privacy.offline(app.id)) e.action.execute()
     } else if (e.kind === "default") {
       if (root.omarchyMenu) {
         root.omarchyMenu.runAction(e.entry.action)
@@ -217,6 +217,7 @@ done
     id: menu
     readonly property var app: root.app
     readonly property var desktopActions: {
+      if (app && Privacy.offline(app.id)) return []
       var list = app && app.actions ? app.actions : []
       var out = []
       for (var i = 0; i < list.length; i++) out.push(list[i])

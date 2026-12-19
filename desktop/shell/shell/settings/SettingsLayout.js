@@ -179,6 +179,13 @@ var SECTIONS = [
     ]
   },
   {
+    id: "privacy",
+    label: "settings.privacy",
+    icon: "󰒃",
+    page: "privacy",
+    groups: []
+  },
+  {
     id: "security",
     label: "settings.security",
     iconEntry: "setup.security",
