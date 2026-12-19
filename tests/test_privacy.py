@@ -59,6 +59,18 @@ class PolicyTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn("unsafe", result.stdout)
 
+    @unittest.skipUnless(shutil.which("jq") and sys.platform == "linux", "jq launcher path")
+    def test_only_a_confirmed_unrestricted_launch_can_skip_the_helper(self):
+        self.invoke("offline", "selected", "on")
+        launcher = self.root / "uwsm-app"
+        shutil.copy(LAUNCH, launcher)  # Missing helper makes an attempted fallback visible.
+        result = self.invoke("-a", "other", "--", "echo", "ordinary", cmd=launcher)
+        self.assertEqual(result.stdout, "ordinary\n")
+        self.assertNotEqual(self.invoke("-a", "selected.desktop", "--", "true", cmd=launcher, check=False).returncode, 0)
+        for invalid in ["{}", '{"offline":[]}', "null", "{", self.policy.read_text() * 2]:
+            self.policy.write_text(invalid)
+            self.assertNotEqual(self.invoke("-a", "other", "--", "true", cmd=launcher, check=False).returncode, 0)
+
     def test_ordinary_launch_keeps_argument_boundaries(self):
         self.invoke("offline", "example", "on")
         line = 'two words $USER ; echo wrong'
