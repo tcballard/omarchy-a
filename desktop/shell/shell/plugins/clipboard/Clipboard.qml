@@ -78,6 +78,7 @@ Item {
   }
 
   function addClipboardEntry(entry) {
+    if (!Privacy.clipboard) return
     var normalized = ClipboardHistory.normalizeEntry(entry)
     if (!normalized) return
 
@@ -273,19 +274,21 @@ Item {
     id: initProc
     command: ["pkill", "-f", "wl-paste .*--watch .*/shell/plugins/clipboard/capture\\.sh"]
     onExited: {
-      currentProc.running = true
-      textWatchProc.running = true
-      imageWatchProc.running = true
+      root.initialized = true
+      root.watchCopies()
     }
   }
 
-  Process {
-    id: currentProc
-    command: [root.captureScript]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.addClipboardJson(text)
-    }
+  property bool initialized: false
+  function watchCopies() {
+    if (!root.initialized) return
+    watchRestartTimer.stop()
+    textWatchProc.running = Privacy.clipboard
+    imageWatchProc.running = Privacy.clipboard
+  }
+  Connections {
+    target: Privacy
+    function onClipboardChanged() { root.watchCopies() }
   }
 
   Process {
@@ -314,6 +317,7 @@ Item {
     interval: 1000
     repeat: false
     onTriggered: {
+      if (!Privacy.clipboard) return
       if (!textWatchProc.running) textWatchProc.running = true
       if (!imageWatchProc.running) imageWatchProc.running = true
     }

@@ -28,6 +28,14 @@ if [[ $oom_score =~ ^-?[0-9]+$ ]] && (( oom_score < 200 )); then
 fi
 unset oom_score
 
+# Wrap the command before either scope implementation or its no-manager
+# fallback sees it. The scope may fail. The privacy helper must never be
+# bypassed on retry. Keep the default path free of extra startup processes.
+policy=${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/privacy.json
+if [[ $1 == -a && $3 == -- && $# -ge 4 && ( -e $policy || -L $policy ) ]]; then
+  set -- -a "$2" -- "${BASH_SOURCE[0]%/*}/omarchy-privacy" launch "$2" -- "${@:4}"
+fi
+
 # Start the app while its scope is registered by default. Set to 0 for the
 # serial systemd-run path when diagnosing scope membership.
 if [[ ${OMARCHY_UWSM_FAST:-1} != 0 && -x /usr/libexec/omarchy-uwsm-app ]]; then

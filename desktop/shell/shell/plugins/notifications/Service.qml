@@ -1387,7 +1387,7 @@ Item {
     // restored after a restart or kept in history, and its sender sends it
     // again when it still applies. An update that turns a card transient takes
     // its stored row out.
-    if (row.transient) {
+    if (!Privacy.notifications || row.transient) {
       storeDrop(row.key)
       return
     }
@@ -1411,6 +1411,7 @@ Item {
 
   // Straight to history: a row that closed, or one quiet kept off the screen.
   function storeRecord(row, reason) {
+    if (!Privacy.notifications) return
     var now = Date.now() / 1000
     historyEntries = Store.addHistory(historyEntries, Store.closedEntry(row, reason, now), now)
     saveSoon("history")
@@ -1495,7 +1496,9 @@ Item {
     if (usingHyprland) { Util.execArgv(["omarchy-hyprland-focus-app", app]); return }
     if (service.shell && service.shell.appLibrary && service.shell.appLibrary.focusToplevel(app)) return
     var desktop = DesktopEntries.heuristicLookup(app)
-    if (desktop) desktop.execute()
+    if (desktop && service.shell && service.shell.appLibrary)
+      service.shell.appLibrary.launch(desktop.id, desktop.name)
+    else if (desktop && !Privacy.offline(desktop.id)) desktop.execute()
   }
   // The app's name for a center card: its desktop entry's, else what it sent.
   function nameFor(entry) {
